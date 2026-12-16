@@ -117,31 +117,35 @@ function makeCar() {
   group.userData.cockpitHide = [cabin, roof, frontGlass, rearGlass];
   group.userData.cockpitOnly = [dashboard, dashScreen, steeringWheel, steeringHub];
 
-  const wheels = [];
+  const wheelSpinners = [];
   const frontWheelPivots = [];
   const wheelGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.16, 20);
   const wheelMat = new THREE.MeshStandardMaterial({ color: '#11171d', roughness: 0.9 });
   const hubGeo = new THREE.CylinderGeometry(0.105, 0.105, 0.17, 16);
   const hubMat = new THREE.MeshStandardMaterial({ color: '#a9bac2', metalness: 0.75, roughness: 0.22 });
-  for (const x of [-0.53, 0.53]) {
+  // Keep the full four-wheel track just outside the body shell so both sides
+  // remain visible from elevated and low camera angles.
+  for (const x of [-0.58, 0.58]) {
     for (const z of [-0.68, 0.72]) {
       const pivot = new THREE.Group();
       pivot.position.set(x, 0.29, z);
       group.add(pivot);
+      const spinner = new THREE.Group();
+      pivot.add(spinner);
       const wheel = new THREE.Mesh(wheelGeo, wheelMat);
       wheel.rotation.z = Math.PI / 2;
       wheel.castShadow = true;
-      pivot.add(wheel);
+      spinner.add(wheel);
       const hub = new THREE.Mesh(hubGeo, hubMat);
       hub.rotation.z = Math.PI / 2;
       hub.position.x = x * 0.08;
-      pivot.add(hub);
-      wheels.push(wheel);
+      spinner.add(hub);
+      wheelSpinners.push(spinner);
       if (z < 0) frontWheelPivots.push(pivot);
     }
   }
 
-  return { group, wheels, frontWheelPivots };
+  return { group, wheelSpinners, frontWheelPivots };
 }
 
 export default function CurveScene({ radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip }) {
@@ -467,7 +471,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       });
     });
 
-    const { group: car, wheels, frontWheelPivots } = makeCar();
+    const { group: car, wheelSpinners, frontWheelPivots } = makeCar();
     // Keep the vehicle dimension fixed while making its proportions believable beside the track.
     car.scale.setScalar(0.5);
     scene.add(car);
@@ -666,13 +670,17 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       const renderedRadius = (radius3d + Math.min(slip * 0.08, 3.0)) * trackScale;
       const visualTrackSpeed = (props.speedMs / (physicalRadius + slip)) * renderedRadius * props.timeScale;
       const markInterval = THREE.MathUtils.clamp((slipMarkLength / Math.max(visualTrackSpeed, 0.04)) * 1000, 24, 120);
-      carPosition.set(renderedRadius * radialX, 0, renderedRadius * radialZ);
+      // The wheel radius is 0.24 m and the road surface is at y = -0.035 m.
+      // Set the body height so all four tires touch the flat roadway.
+      carPosition.set(renderedRadius * radialX, -0.085, renderedRadius * radialZ);
       car.position.copy(carPosition);
       const slipAngle = Math.min(Math.atan2(slipVelocity, Math.max(props.speedMs, 0.25)), 0.35);
       headingQuaternion.setFromAxisAngle(worldUp, angle - slipAngle);
-      const curveRoll = Math.min((props.speedMs ** 2 / physicalRadius) * 0.06, 0.12);
-      const driftRoll = Math.min(slipVelocity * 0.035, 0.12);
-      rollQuaternion.setFromAxisAngle(localForward, -Math.min(curveRoll + driftRoll, 0.22));
+      // Keep the body level while the tires have grip; reserve visible roll
+      // for the physically computed outward slip state.
+      const curveRoll = radialExcess > 0 ? Math.min((props.speedMs ** 2 / physicalRadius) * 0.018, 0.055) : 0;
+      const driftRoll = Math.min(slipVelocity * 0.02, 0.1);
+      rollQuaternion.setFromAxisAngle(localForward, -Math.min(curveRoll + driftRoll, 0.14));
       car.quaternion.copy(headingQuaternion).multiply(rollQuaternion);
       const steeringAngle = Math.atan2(2.6, physicalRadius) + Math.min(slipAngle * 0.75, 0.28);
       frontWheelPivots.forEach((pivot) => { pivot.rotation.y = steeringAngle; });
@@ -685,7 +693,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       }
       if (frameDt > 0 && radialExcess > 0 && slipVelocity > 0.05 && now - lastSlipMarkTime > markInterval) {
         for (const side of [-1, 1]) {
-          const wheelPosition = car.localToWorld(new THREE.Vector3(side * 0.53, 0, 0.72));
+          const wheelPosition = car.localToWorld(new THREE.Vector3(side * 0.58, 0, 0.72));
           markTransform.position.set(wheelPosition.x, -0.024, wheelPosition.z);
           markTransform.rotation.set(0, angle, 0);
           markTransform.updateMatrix();
@@ -713,7 +721,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       const cockpitView = props.cameraMode === 'cockpit';
       car.userData.cockpitHide.forEach((part) => { part.visible = !cockpitView; });
       car.userData.cockpitOnly.forEach((part) => { part.visible = cockpitView; });
-      for (const wheel of wheels) wheel.rotation.x += frameDt * props.speedMs * 0.22;
+      for (const wheel of wheelSpinners) wheel.rotation.x += frameDt * props.speedMs * 0.22;
 
       forceGroup.visible = props.showForces;
       for (const item of forceArrows) {
