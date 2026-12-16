@@ -78,7 +78,29 @@ function makeCar() {
     return mesh;
   };
 
-  box('lower-body', [1.02, 0.38, 2.15], [0, 0.48, 0], bodyMat);
+  // Side profile includes the wheel openings. Extrusion runs across the car.
+  const bodyProfile = new THREE.Shape();
+  bodyProfile.moveTo(-1.075, 0.29);
+  bodyProfile.lineTo(-0.99, 0.29);
+  bodyProfile.absarc(-0.72, 0.29, 0.27, Math.PI, 0, true);
+  bodyProfile.lineTo(0.41, 0.29);
+  bodyProfile.absarc(0.68, 0.29, 0.27, Math.PI, 0, true);
+  bodyProfile.lineTo(1.075, 0.29);
+  bodyProfile.lineTo(1.075, 0.53);
+  bodyProfile.quadraticCurveTo(1.03, 0.65, 0.86, 0.66);
+  bodyProfile.lineTo(-0.85, 0.66);
+  bodyProfile.quadraticCurveTo(-1.075, 0.64, -1.075, 0.51);
+  bodyProfile.closePath();
+  const bodyGeometry = new THREE.ExtrudeGeometry(bodyProfile, {
+    depth: 1.0, bevelEnabled: true, bevelThickness: 0.018, bevelSize: 0.018,
+    bevelSegments: 3, curveSegments: 16, steps: 1,
+  });
+  bodyGeometry.rotateY(Math.PI / 2);
+  bodyGeometry.translate(-0.5, 0, 0);
+  const body = new THREE.Mesh(bodyGeometry, bodyMat);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  group.add(body);
   box('hood', [0.94, 0.22, 0.62], [0, 0.72, -0.66], bodyMat);
   box('trunk', [0.94, 0.2, 0.45], [0, 0.69, 0.79], bodyMat);
   const cabin = box('cabin', [0.8, 0.42, 0.98], [0, 0.86, 0.04], glassMat);
@@ -99,6 +121,16 @@ function makeCar() {
   box('rear-light-left', [0.2, 0.075, 0.06], [-0.32, 0.63, 1.04], rearLampMat);
   box('rear-light-right', [0.2, 0.075, 0.06], [0.32, 0.63, 1.04], rearLampMat);
   box('rear-bumper', [0.94, 0.12, 0.12], [0, 0.4, 1.08], trimMat);
+  box('front-bumper', [0.97, 0.1, 0.1], [0, 0.37, -1.075], trimMat);
+  const chromeMat = new THREE.MeshStandardMaterial({ color: '#b9c9cc', metalness: 0.72, roughness: 0.26 });
+  for (const side of [-1, 1]) {
+    box('door-sill', [0.035, 0.065, 0.83], [side * 0.515, 0.34, 0.02], trimMat);
+    box('door-trim', [0.026, 0.025, 0.76], [side * 0.522, 0.57, 0.02], chromeMat);
+    box('door-handle', [0.035, 0.035, 0.16], [side * 0.526, 0.65, 0.28], chromeMat);
+    box('mirror-stem', [0.16, 0.035, 0.045], [side * 0.45, 0.78, -0.42], trimMat);
+    box('mirror-housing', [0.13, 0.09, 0.16], [side * 0.54, 0.81, -0.42], bodyMat);
+    box('window-pillar', [0.04, 0.28, 0.045], [side * 0.425, 0.91, 0.12], trimMat);
+  }
 
   const dashboardMat = new THREE.MeshStandardMaterial({ color: '#17252d', metalness: 0.18, roughness: 0.58 });
   const displayMat = new THREE.MeshStandardMaterial({ color: '#183b3c', emissive: '#1a8270', emissiveIntensity: 0.45, roughness: 0.4 });
@@ -140,6 +172,15 @@ function makeCar() {
       hub.rotation.z = Math.PI / 2;
       hub.position.x = x * 0.08;
       spinner.add(hub);
+      const rimFace = new THREE.Group();
+      rimFace.position.x = Math.sign(x) * 0.09;
+      const spokeGeometry = new RoundedBoxGeometry(0.018, 0.032, 0.19, 2, 0.012);
+      for (let spoke = 0; spoke < 5; spoke += 1) {
+        const arm = new THREE.Mesh(spokeGeometry, chromeMat);
+        arm.rotation.x = (spoke / 5) * TAU;
+        rimFace.add(arm);
+      }
+      spinner.add(rimFace);
       wheelSpinners.push(spinner);
       if (z < 0) frontWheelPivots.push(pivot);
     }
@@ -148,12 +189,12 @@ function makeCar() {
   return { group, wheelSpinners, frontWheelPivots };
 }
 
-export default function CurveScene({ radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip }) {
+export default function CurveScene({ radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip, touchOrbit }) {
   const hostRef = useRef(null);
-  const liveRef = useRef({ radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip });
+  const liveRef = useRef({ radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip, touchOrbit });
   useEffect(() => {
-    liveRef.current = { radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip };
-  }, [radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip]);
+    liveRef.current = { radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip, touchOrbit };
+  }, [radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip, touchOrbit]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -263,9 +304,12 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     const trackGroup = new THREE.Group();
     const forestGroup = new THREE.Group();
     scene.add(trackGroup, forestGroup);
+    const infieldTexture = groundTexture.clone();
+    infieldTexture.repeat.set(4, 4);
+    infieldTexture.needsUpdate = true;
     const infield = new THREE.Mesh(
       new THREE.CircleGeometry(radius3d - roadWidth / 2 - 0.15, 160),
-      new THREE.MeshStandardMaterial({ color: '#617b61', roughness: 1 }),
+      new THREE.MeshStandardMaterial({ map: infieldTexture, color: '#c8d8b6', roughness: 1 }),
     );
     infield.rotation.x = -Math.PI / 2;
     infield.position.y = -0.15;
@@ -383,14 +427,17 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
 
     const dashMat = new THREE.MeshStandardMaterial({ color: '#f3f2e9', roughness: 0.78 });
     const dashGeo = new THREE.BoxGeometry(0.045, 0.018, 0.25);
+    const dashes = new THREE.InstancedMesh(dashGeo, dashMat, 64);
+    const dashTransform = new THREE.Object3D();
     for (let i = 0; i < 64; i += 1) {
       const a = (i / 64) * TAU;
-      const dash = new THREE.Mesh(dashGeo, dashMat);
-      dash.position.set(radius3d * Math.cos(a), 0.012, -radius3d * Math.sin(a));
-      dash.rotation.y = a;
-      dash.receiveShadow = true;
-      trackGroup.add(dash);
+      dashTransform.position.set(radius3d * Math.cos(a), 0.012, -radius3d * Math.sin(a));
+      dashTransform.rotation.y = a;
+      dashTransform.updateMatrix();
+      dashes.setMatrixAt(i, dashTransform.matrix);
     }
+    dashes.receiveShadow = true;
+    trackGroup.add(dashes);
 
     const railMat = new THREE.MeshStandardMaterial({ color: '#d3dcda', metalness: 0.62, roughness: 0.29 });
     const lowerRailMat = new THREE.MeshStandardMaterial({ color: '#71868a', metalness: 0.52, roughness: 0.42 });
@@ -400,19 +447,47 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       const innerBarrier = index === 1;
       const topHeight = innerBarrier ? 0.37 : 0.52;
       const postHeight = innerBarrier ? 0.39 : 0.53;
-      const rail = new THREE.Mesh(new THREE.TubeGeometry(makeCurve(r, topHeight), 320, 0.075, 8, false), railMat);
+      // Folded steel profile follows the bend and catches light along each ridge.
+      const profile = [
+        [-0.025, -0.12], [0.025, -0.09], [-0.018, -0.045],
+        [0.025, 0], [-0.018, 0.045], [0.025, 0.09], [-0.025, 0.12],
+      ];
+      const railVertices = [];
+      const railIndices = [];
+      const railSegments = 256;
+      for (let segment = 0; segment <= railSegments; segment += 1) {
+        const a = (segment / railSegments) * TAU;
+        for (const [offset, height] of profile) {
+          railVertices.push((r + offset) * Math.cos(a), topHeight + height, -(r + offset) * Math.sin(a));
+        }
+        if (segment < railSegments) {
+          for (let p = 0; p < profile.length - 1; p += 1) {
+            const v = segment * profile.length + p;
+            railIndices.push(v, v + 1, v + profile.length, v + 1, v + profile.length + 1, v + profile.length);
+          }
+        }
+      }
+      const railGeometry = new THREE.BufferGeometry();
+      railGeometry.setAttribute('position', new THREE.Float32BufferAttribute(railVertices, 3));
+      railGeometry.setIndex(railIndices);
+      railGeometry.computeVertexNormals();
+      const foldedRailMat = railMat.clone();
+      foldedRailMat.side = THREE.DoubleSide;
+      foldedRailMat.flatShading = true;
+      const rail = new THREE.Mesh(railGeometry, foldedRailMat);
       const lowerRail = new THREE.Mesh(new THREE.TubeGeometry(makeCurve(r, innerBarrier ? 0.14 : 0.2), 320, 0.032, 6, false), lowerRailMat);
       rail.castShadow = true;
       rail.receiveShadow = true;
       lowerRail.castShadow = true;
       trackGroup.add(rail, lowerRail);
       const postGeo = new THREE.CylinderGeometry(0.045, 0.055, postHeight, 8);
+      const posts = new THREE.InstancedMesh(postGeo, railMat, 80);
+      const postTransform = new THREE.Object3D();
       for (let i = 0; i < 80; i += 1) {
         const a = (i / 80) * TAU;
-        const post = new THREE.Mesh(postGeo, railMat);
-        post.position.set(r * Math.cos(a), postHeight / 2, -r * Math.sin(a));
-        post.castShadow = true;
-        trackGroup.add(post);
+        postTransform.position.set(r * Math.cos(a), postHeight / 2, -r * Math.sin(a));
+        postTransform.updateMatrix();
+        posts.setMatrixAt(i, postTransform.matrix);
         if (i % 8 === 0) {
           const reflector = new THREE.Mesh(new RoundedBoxGeometry(0.12, 0.07, 0.035, 2, 0.018), reflectorMat);
           reflector.position.set(r * Math.cos(a), topHeight - 0.06, -r * Math.sin(a));
@@ -420,6 +495,9 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
           trackGroup.add(reflector);
         }
       }
+      posts.castShadow = true;
+      posts.receiveShadow = true;
+      trackGroup.add(posts);
     });
 
     const treeCount = 64;
@@ -542,7 +620,6 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     let lastPinchDistance = 0;
     let lastPointerPosition = null;
     const canvas = renderer.domElement;
-    canvas.style.touchAction = 'none';
     canvas.style.cursor = 'grab';
     const clampOrbit = () => {
       orbitSpherical.radius = THREE.MathUtils.clamp(orbitSpherical.radius, 5, 46);
@@ -562,6 +639,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     };
     const onPointerDown = (event) => {
       if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (event.pointerType === 'touch' && !liveRef.current.touchOrbit) return;
       event.preventDefault();
       startOrbit();
       activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -672,7 +750,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       const markInterval = THREE.MathUtils.clamp((slipMarkLength / Math.max(visualTrackSpeed, 0.04)) * 1000, 24, 120);
       // The wheel radius is 0.24 m and the road surface is at y = -0.035 m.
       // Set the body height so all four tires touch the flat roadway.
-      carPosition.set(renderedRadius * radialX, -0.085, renderedRadius * radialZ);
+      carPosition.set(renderedRadius * radialX, -0.06, renderedRadius * radialZ);
       car.position.copy(carPosition);
       const slipAngle = Math.min(Math.atan2(slipVelocity, Math.max(props.speedMs, 0.25)), 0.35);
       headingQuaternion.setFromAxisAngle(worldUp, angle - slipAngle);
@@ -783,5 +861,5 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     };
   }, []);
 
-  return <div className="scene-canvas" ref={hostRef} aria-label="汽車在水平圓形彎道上的即時 3D 物理模擬" />;
+  return <div className={`scene-canvas${touchOrbit ? ' touch-orbit-enabled' : ''}`} ref={hostRef} aria-label="汽車在水平圓形彎道上的即時 3D 物理模擬" />;
 }

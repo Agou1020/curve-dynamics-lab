@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BadgeCheck, CarFront, ChevronLeft, ChevronRight,
-  CircleHelp, Download, Gauge, Hand, Info, Pause, Play, Presentation, RotateCcw, ShieldAlert,
+  CircleHelp, Download, Gauge, Hand, Info, Maximize2, Minimize2, Pause, Play, Presentation, RotateCcw, ShieldAlert,
   SlidersHorizontal, Sparkles, Wind, Waves, X,
 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -27,6 +27,21 @@ const presentationImage = (index) => `${import.meta.env.BASE_URL}presentation/sl
 
 function MathLine({ tex, compact = false }) {
   return <div className={`math-line${compact ? ' compact' : ''}`} dangerouslySetInnerHTML={formula(tex)} />;
+}
+
+function PresentationSlide({ page }) {
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  return failed ? (
+    <div className="slide-error" role="status">
+      <Presentation size={26} />
+      <strong>投影片暫時無法載入</strong>
+      <span>第 {page + 1} 頁 · {PRESENTATION_PAGES[page]}</span>
+      <button onClick={() => { setAttempt((value) => value + 1); setFailed(false); }}>重新載入</button>
+    </div>
+  ) : (
+    <img src={`${presentationImage(page)}${attempt ? `?retry=${attempt}` : ''}`} alt={`第 ${page + 1} 頁：${PRESENTATION_PAGES[page]}`} draggable="false" onError={() => setFailed(true)} />
+  );
 }
 
 function StatusTag({ status }) {
@@ -119,9 +134,11 @@ export default function App() {
   const [showForces, setShowForces] = useState(true);
   const [cameraMode, setCameraMode] = useState('follow');
   const [cameraResetToken, setCameraResetToken] = useState(0);
+  const [touchOrbit, setTouchOrbit] = useState(false);
   const [mobileParametersOpen, setMobileParametersOpen] = useState(false);
   const [presentationOpen, setPresentationOpen] = useState(false);
   const [presentationSlide, setPresentationSlide] = useState(0);
+  const [presentationExpanded, setPresentationExpanded] = useState(false);
   const [guidedStep, setGuidedStep] = useState(-1);
   const [guidedAuto, setGuidedAuto] = useState(false);
   const [guidedRestartToken, setGuidedRestartToken] = useState(0);
@@ -144,7 +161,10 @@ export default function App() {
     document.body.style.overflow = 'hidden';
     closePresentationRef.current?.focus();
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setPresentationOpen(false);
+      if (event.key === 'Escape') {
+        if (presentationExpanded) setPresentationExpanded(false);
+        else setPresentationOpen(false);
+      }
       const tagName = event.target?.tagName?.toLowerCase();
       if (['select', 'input', 'textarea'].includes(tagName)) return;
       if (event.key === 'ArrowRight') setPresentationSlide((page) => Math.min(PRESENTATION_PAGES.length - 1, page + 1));
@@ -156,6 +176,10 @@ export default function App() {
       window.removeEventListener('keydown', handleKeyDown);
       previousFocus?.focus?.();
     };
+  }, [presentationOpen, presentationExpanded]);
+
+  useEffect(() => {
+    if (!presentationOpen) setPresentationExpanded(false);
   }, [presentationOpen]);
 
   useEffect(() => {
@@ -246,6 +270,10 @@ export default function App() {
             <h1>彎道上的<span>安全速度</span></h1>
             <p>當輪胎抓地力成為向心力的唯一來源，速度的邊界在哪裡？調整條件，親自觀察摩擦極限如何改變車輛的路徑。</p>
             <div className="hero-meta"><span><i className="live-dot" />即時物理運算</span><span>水平無傾角彎道</span><span>SI 單位制</span></div>
+            <div className="hero-actions">
+              <a className="hero-primary" href="#simulation"><Play size={15} fill="currentColor" />操作模擬</a>
+              <a className="hero-secondary" href="#theory">查看計算過程 <ArrowRight size={15} /></a>
+            </div>
           </div>
           <div className="hero-equation">
             <span className="equation-label">核心關係式</span>
@@ -273,9 +301,10 @@ export default function App() {
             <div className="scene-wrap">
               <CurveScene
                 radius={radius} speedMs={physics.speedMs} mu={mu} running={running} timeScale={timeScale}
-                showForces={showForces} cameraMode={cameraMode} cameraResetToken={cameraResetToken} resetToken={resetToken} onSlip={setSlipMeters}
+                showForces={showForces} cameraMode={cameraMode} cameraResetToken={cameraResetToken} resetToken={resetToken} onSlip={setSlipMeters} touchOrbit={touchOrbit}
               />
               <div className="scene-overlay scene-topline"><span><i className="live-dot" /> LIVE PHYSICS</span><span>R = {radius} m <b>·</b> μ = {mu.toFixed(2)}</span></div>
+              <button className={`touch-orbit-toggle${touchOrbit ? ' active' : ''}`} aria-pressed={touchOrbit} onClick={() => setTouchOrbit((value) => !value)}><Hand size={15} />{touchOrbit ? '完成旋轉' : '旋轉視角'}</button>
               <div className="scene-overlay scene-telemetry">
                 <span className="telemetry-label">LATERAL SLIP</span><strong className={slipMeters > 0.05 ? 'danger-text' : ''}>{formatNumber(slipMeters, 2)} <small>m</small></strong>
                 <span className="telemetry-foot">{slipMeters > 0.05 ? `外側偏移 · a净 = ${formatNumber(physics.excessAcceleration, 2)} m/s²` : '車輛沿圓弧穩定行駛'}</span>
@@ -426,7 +455,7 @@ export default function App() {
       </main>
       {presentationOpen && (
         <div className="presentation-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPresentationOpen(false); }}>
-          <section className="presentation-modal" role="dialog" aria-modal="true" aria-labelledby="presentation-title">
+          <section className={`presentation-modal${presentationExpanded ? ' expanded' : ''}`} role="dialog" aria-modal="true" aria-labelledby="presentation-title">
             <header className="presentation-modal-header">
               <div className="presentation-modal-title">
                 <span className="presentation-kicker">COURSE PRESENTATION</span>
@@ -438,12 +467,14 @@ export default function App() {
                     {PRESENTATION_PAGES.map((page, index) => <option value={index} key={page}>{String(index + 1).padStart(2, '0')}　{page}</option>)}
                   </select>
                 </label>
+                <button className="presentation-close" onClick={() => setPresentationExpanded((value) => !value)} aria-label={presentationExpanded ? '縮小簡報' : '放大簡報'} title={presentationExpanded ? '縮小簡報' : '放大簡報'}>{presentationExpanded ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</button>
                 <button ref={closePresentationRef} className="presentation-close" onClick={() => setPresentationOpen(false)} aria-label="關閉簡報檢視器" title="關閉"><X size={18} /></button>
               </div>
             </header>
             <div className="presentation-stage">
-              <img src={presentationImage(presentationSlide)} alt={`第 ${presentationSlide + 1} 頁：${PRESENTATION_PAGES[presentationSlide]}`} draggable="false" />
+              <PresentationSlide key={presentationSlide} page={presentationSlide} />
             </div>
+            <div className="presentation-progress" aria-hidden="true"><span style={{ width: `${((presentationSlide + 1) / PRESENTATION_PAGES.length) * 100}%` }} /></div>
             <footer className="presentation-modal-footer">
               <div className="presentation-navigation">
                 <button onClick={() => setPresentationSlide((page) => Math.max(0, page - 1))} disabled={presentationSlide === 0}><ChevronLeft size={16} />上一頁</button>
