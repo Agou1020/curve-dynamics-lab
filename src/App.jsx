@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BadgeCheck, CarFront, ChevronLeft, ChevronRight,
-  CircleHelp, Download, Gauge, Info, Pause, Play, Presentation, RotateCcw, ShieldAlert,
+  CircleHelp, Download, Gauge, Hand, Info, Pause, Play, Presentation, RotateCcw, ShieldAlert,
   SlidersHorizontal, Sparkles, Wind, Waves, X,
 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -118,6 +118,8 @@ export default function App() {
   const [timeScale, setTimeScale] = useState(1);
   const [showForces, setShowForces] = useState(true);
   const [cameraMode, setCameraMode] = useState('follow');
+  const [cameraResetToken, setCameraResetToken] = useState(0);
+  const [mobileParametersOpen, setMobileParametersOpen] = useState(false);
   const [presentationOpen, setPresentationOpen] = useState(false);
   const [presentationSlide, setPresentationSlide] = useState(0);
   const [guidedStep, setGuidedStep] = useState(-1);
@@ -156,10 +158,29 @@ export default function App() {
     };
   }, [presentationOpen]);
 
+  useEffect(() => {
+    if (!mobileParametersOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setMobileParametersOpen(false);
+    };
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [mobileParametersOpen]);
+
   const reset = () => {
     setRunning(true);
     setSlipMeters(0);
     setResetToken((token) => token + 1);
+  };
+
+  const chooseCameraMode = (mode) => {
+    setCameraMode(mode);
+    setCameraResetToken((token) => token + 1);
   };
 
   const applyPreset = (preset) => {
@@ -252,7 +273,7 @@ export default function App() {
             <div className="scene-wrap">
               <CurveScene
                 radius={radius} speedMs={physics.speedMs} mu={mu} running={running} timeScale={timeScale}
-                showForces={showForces} cameraMode={cameraMode} resetToken={resetToken} onSlip={setSlipMeters}
+                showForces={showForces} cameraMode={cameraMode} cameraResetToken={cameraResetToken} resetToken={resetToken} onSlip={setSlipMeters}
               />
               <div className="scene-overlay scene-topline"><span><i className="live-dot" /> LIVE PHYSICS</span><span>R = {radius} m <b>·</b> μ = {mu.toFixed(2)}</span></div>
               <div className="scene-overlay scene-telemetry">
@@ -270,9 +291,9 @@ export default function App() {
                 <label className="timescale"><span>模擬速度</span><select value={timeScale} onChange={(event) => setTimeScale(Number(event.target.value))}><option value="0.5">0.5×</option><option value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="3">3×</option></select></label>
               </div>
               <div className="camera-controls" role="group" aria-label="攝影機視角">
-                <button className={cameraMode === 'follow' ? 'active' : ''} onClick={() => setCameraMode('follow')}>外側跟車</button>
-                <button className={cameraMode === 'cockpit' ? 'active' : ''} onClick={() => setCameraMode('cockpit')}>駕駛視角</button>
-                <button className={cameraMode === 'overview' ? 'active' : ''} onClick={() => setCameraMode('overview')}>全景</button>
+                <button className={cameraMode === 'follow' ? 'active' : ''} onClick={() => chooseCameraMode('follow')}>外側跟車</button>
+                <button className={cameraMode === 'cockpit' ? 'active' : ''} onClick={() => chooseCameraMode('cockpit')}>駕駛視角</button>
+                <button className={cameraMode === 'overview' ? 'active' : ''} onClick={() => chooseCameraMode('overview')}>全景</button>
               </div>
             </div>
             {guidedStep >= 0 && (
@@ -298,7 +319,7 @@ export default function App() {
                 </div>
               </section>
             )}
-            <div className="scene-caption"><span><i className="legend-line" />水平彎道・外側碎石緩衝圈</span><span>車道寬度不變；曲率隨 r 變化，物理量依 SI 計算</span></div>
+              <div className="scene-caption"><span><i className="legend-line" />水平彎道・外側碎石緩衝圈</span><span className="scene-camera-hint"><Hand size={13} />拖曳旋轉・滾輪／雙指縮放</span><span className="scene-physics-note">車道寬度不變；曲率隨 r 變化，物理量依 SI 計算</span></div>
           </article>
 
           <aside id="parameters" className="panel parameter-panel">
@@ -434,6 +455,49 @@ export default function App() {
                 <button onClick={() => setPresentationOpen(false)}>返回模擬</button>
               </div>
             </footer>
+          </section>
+        </div>
+      )}
+      <div className="mobile-control-dock" aria-label="手機快速控制">
+        <div className="mobile-dock-top">
+          <div className="mobile-speed-readout"><span>目前車速</span><strong>{formatNumber(speedKmh, 1)}<small> km/h</small></strong></div>
+          <div className="mobile-dock-buttons">
+            <button className="mobile-dock-play" onClick={() => setRunning((value) => !value)} aria-label={running ? '暫停模擬' : '繼續模擬'}>{running ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}</button>
+            <button onClick={reset} aria-label="重新播放"><RotateCcw size={16} /></button>
+            <button className="mobile-dock-settings" onClick={() => setMobileParametersOpen(true)}><SlidersHorizontal size={15} />調整參數</button>
+          </div>
+        </div>
+        <input
+          className="mobile-speed-slider" type="range" min="0" max="120" step="0.5" value={speedKmh}
+          disabled={guidedStep >= 0} aria-label="汽車速度，公里每小時"
+          style={{ '--range-progress': `${(speedKmh / 120) * 100}%` }}
+          onChange={(event) => setSpeedKmh(Number(event.target.value))}
+        />
+        <div className="mobile-speed-hint"><span>0 km/h</span><span>{guidedStep >= 0 ? '報告展示中' : '拖曳快速調整車速'}</span><span>120 km/h</span></div>
+      </div>
+      {mobileParametersOpen && (
+        <div className="mobile-sheet-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setMobileParametersOpen(false); }}>
+          <section className="mobile-parameter-sheet" role="dialog" aria-modal="true" aria-labelledby="mobile-parameters-title">
+            <div className="mobile-sheet-grabber" />
+            <header className="mobile-sheet-heading">
+              <div><span className="section-index">QUICK CONTROLS</span><h2 id="mobile-parameters-title">調整實驗條件</h2></div>
+              <button onClick={() => setMobileParametersOpen(false)} aria-label="關閉參數面板"><X size={19} /></button>
+            </header>
+            <p className="mobile-sheet-intro"><span className="parameter-dot" />拖曳滑桿，3D 模擬和計算結果會立即更新</p>
+            <div className="mobile-quick-presets">{EXPERIMENT_PRESETS.map((preset) => <button key={preset.label} onClick={() => applyPreset(preset)} disabled={guidedStep >= 0}>{preset.label}</button>)}</div>
+            <div className="sliders mobile-sheet-sliders">
+              <SliderField label="汽車質量" value={mass} unit="kg" min={500} max={2000} step={50} onChange={setMass} disabled={guidedStep >= 0} />
+              <SliderField label="輪胎摩擦係數 μₛ" value={mu} unit="" min={0.05} max={1} step={0.01} digits={2} onChange={setMu} disabled={guidedStep >= 0} />
+              <SliderField label="彎道半徑 r" value={radius} unit="m" min={20} max={150} step={1} onChange={setRadius} disabled={guidedStep >= 0} />
+              <SliderField label="汽車速度 v" value={speedKmh} unit="km/h" min={0} max={120} step={0.5} digits={1} onChange={setSpeedKmh} disabled={guidedStep >= 0} />
+            </div>
+            <div className={`limit-card ${physics.status}`}>
+              <div className="limit-card-top"><span>摩擦力使用率</span><span>{formatNumber(physics.demandRatio * 100, 0)}%</span></div>
+              <div className="limit-track"><span style={{ width: `${Math.min(physics.demandRatio * 100, 100)}%` }} /></div>
+              <div className="limit-card-bottom"><span>需求 {formatForce(physics.requiredForce)} N</span><span>上限 {formatForce(physics.maxStaticFriction)} N</span></div>
+            </div>
+            <div className="mobile-sheet-summary"><span>最大安全速度 <b>{formatNumber(physics.maxSpeedKmh, 1)} km/h</b></span><span>向心加速度 <b>{formatNumber(physics.centripetalAcceleration, 2)} m/s²</b></span></div>
+            <button className="mobile-sheet-done" onClick={() => setMobileParametersOpen(false)}>完成調整</button>
           </section>
         </div>
       )}

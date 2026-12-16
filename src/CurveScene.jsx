@@ -144,12 +144,12 @@ function makeCar() {
   return { group, wheels, frontWheelPivots };
 }
 
-export default function CurveScene({ radius, speedMs, mu, running, timeScale, showForces, cameraMode, resetToken, onSlip }) {
+export default function CurveScene({ radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip }) {
   const hostRef = useRef(null);
-  const liveRef = useRef({ radius, speedMs, mu, running, timeScale, showForces, cameraMode, resetToken, onSlip });
+  const liveRef = useRef({ radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip });
   useEffect(() => {
-    liveRef.current = { radius, speedMs, mu, running, timeScale, showForces, cameraMode, resetToken, onSlip };
-  }, [radius, speedMs, mu, running, timeScale, showForces, cameraMode, resetToken, onSlip]);
+    liveRef.current = { radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip };
+  }, [radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -515,6 +515,8 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     let lastSlipUpdate = 0;
     let last = performance.now();
     let previousResetToken = liveRef.current.resetToken;
+    let previousCameraResetToken = liveRef.current.cameraResetToken;
+    let previousCameraMode = liveRef.current.cameraMode;
     let resizeObserver;
     const resize = () => {
       const w = Math.max(host.clientWidth, 1);
@@ -530,6 +532,83 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     const target = new THREE.Vector3();
     const desiredCamera = new THREE.Vector3();
     const carPosition = new THREE.Vector3();
+    const orbitSpherical = new THREE.Spherical();
+    const activePointers = new Map();
+    let orbiting = false;
+    let lastPinchDistance = 0;
+    let lastPointerPosition = null;
+    const canvas = renderer.domElement;
+    canvas.style.touchAction = 'none';
+    canvas.style.cursor = 'grab';
+    const clampOrbit = () => {
+      orbitSpherical.radius = THREE.MathUtils.clamp(orbitSpherical.radius, 5, 46);
+      orbitSpherical.phi = THREE.MathUtils.clamp(orbitSpherical.phi, 0.18, 1.48);
+    };
+    const startOrbit = () => {
+      if (orbiting) return;
+      const currentLook = camera.userData.currentLook || target;
+      orbitSpherical.setFromVector3(camera.position.clone().sub(currentLook));
+      clampOrbit();
+      orbiting = true;
+    };
+    const getPinchDistance = () => {
+      const points = [...activePointers.values()];
+      if (points.length < 2) return 0;
+      return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+    };
+    const onPointerDown = (event) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      event.preventDefault();
+      startOrbit();
+      activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      lastPointerPosition = { x: event.clientX, y: event.clientY };
+      lastPinchDistance = getPinchDistance();
+      canvas.classList.add('is-dragging');
+      canvas.setPointerCapture?.(event.pointerId);
+    };
+    const onPointerMove = (event) => {
+      if (!activePointers.has(event.pointerId)) return;
+      event.preventDefault();
+      const next = { x: event.clientX, y: event.clientY };
+      activePointers.set(event.pointerId, next);
+      if (activePointers.size >= 2) {
+        const distance = getPinchDistance();
+        if (lastPinchDistance > 0 && distance > 0) {
+          orbitSpherical.radius *= lastPinchDistance / distance;
+          clampOrbit();
+        }
+        lastPinchDistance = distance;
+      } else if (lastPointerPosition) {
+        orbitSpherical.theta -= (next.x - lastPointerPosition.x) * 0.006;
+        orbitSpherical.phi -= (next.y - lastPointerPosition.y) * 0.006;
+        clampOrbit();
+      }
+      lastPointerPosition = next;
+    };
+    const onPointerEnd = (event) => {
+      activePointers.delete(event.pointerId);
+      if (activePointers.size === 0) {
+        lastPointerPosition = null;
+        lastPinchDistance = 0;
+        canvas.classList.remove('is-dragging');
+      } else {
+        lastPointerPosition = [...activePointers.values()][0];
+        lastPinchDistance = getPinchDistance();
+      }
+    };
+    const onWheel = (event) => {
+      event.preventDefault();
+      startOrbit();
+      orbitSpherical.radius *= Math.exp(event.deltaY * 0.001);
+      clampOrbit();
+    };
+    const onContextMenu = (event) => event.preventDefault();
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerup', onPointerEnd);
+    canvas.addEventListener('pointercancel', onPointerEnd);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    canvas.addEventListener('contextmenu', onContextMenu);
     const worldUp = new THREE.Vector3(0, 1, 0);
     const localForward = new THREE.Vector3(0, 0, 1);
     const headingQuaternion = new THREE.Quaternion();
@@ -540,6 +619,13 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       const elapsed = Math.min((now - last) / 1000, 0.05);
       last = now;
       const props = liveRef.current;
+      if (props.cameraResetToken !== previousCameraResetToken || props.cameraMode !== previousCameraMode) {
+        orbiting = false;
+        activePointers.clear();
+        canvas.classList.remove('is-dragging');
+        previousCameraResetToken = props.cameraResetToken;
+        previousCameraMode = props.cameraMode;
+      }
       const frameDt = props.running ? elapsed * props.timeScale : 0;
       const physicalRadius = Math.max(props.radius, 1);
       const trackScale = Math.sqrt(physicalRadius / 60);
@@ -658,9 +744,10 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
         desiredCamera.copy(carPosition).addScaledVector(outward, 4.6).addScaledVector(tangent, -3.0).add(new THREE.Vector3(0, 3.2, 0));
         target.copy(carPosition).add(new THREE.Vector3(0, 0.45, 0));
       }
-      camera.position.lerp(desiredCamera, 1 - Math.exp(-elapsed * 2.3));
+      if (orbiting) desiredCamera.setFromSpherical(orbitSpherical).add(target);
+      camera.position.lerp(desiredCamera, 1 - Math.exp(-elapsed * (orbiting ? 9 : 2.3)));
       const currentLook = camera.userData.currentLook || new THREE.Vector3(0, 0, 0);
-      currentLook.lerp(target, 1 - Math.exp(-elapsed * 3.1));
+      currentLook.lerp(target, 1 - Math.exp(-elapsed * (orbiting ? 9 : 3.1)));
       camera.userData.currentLook = currentLook;
       camera.lookAt(currentLook);
       renderer.render(scene, camera);
@@ -670,6 +757,12 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     return () => {
       cancelAnimationFrame(animationFrame);
       resizeObserver?.disconnect();
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerup', onPointerEnd);
+      canvas.removeEventListener('pointercancel', onPointerEnd);
+      canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('contextmenu', onContextMenu);
       renderer.dispose();
       renderer.domElement.remove();
       scene.traverse((obj) => {

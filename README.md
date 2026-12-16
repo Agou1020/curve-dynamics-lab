@@ -2,6 +2,8 @@
 
 汽車水平彎道行駛的最大安全速度互動模擬。使用 React、Three.js、Recharts 與 KaTeX；物理計算集中在 `src/physics.js`，3D 場景獨立於介面元件。
 
+桌機可在 3D 場景按住拖曳來旋轉視角，並用滾輪縮放；手機支援單指旋轉、雙指縮放，固定在畫面底部的控制列可快速調整車速或開啟完整參數面板。
+
 ## 給老師的展示
 
 - [開啟互動模擬網站](https://agou1020.github.io/curve-dynamics-lab/)
