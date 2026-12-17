@@ -5,6 +5,7 @@ import {DRACOLoader} from 'three/examples/jsm/loaders/DRACOLoader.js'
 import {RGBELoader} from 'three/examples/jsm/loaders/RGBELoader.js'
 import {track,mesh,release,paintRoad} from './track'
 import {GRAVITY} from './physics'
+import {addDriver} from './driver'
 
 const base=import.meta.env.BASE_URL
 export default function CurveScene({ radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip, touchOrbit }) {
@@ -44,7 +45,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       camera.updateProjectionMatrix()
     })
     resize.observe(host)
-    let dead=false,terrain,model,env
+    let dead=false,terrain,model,env,poseDriver
     const decoder=new DRACOLoader().setDecoderPath(base).setDecoderConfig({type:'wasm'})
     const wheels=[]
     new GLTFLoader().setDRACOLoader(decoder).load(base+'car.glb',({scene:root})=>{
@@ -69,6 +70,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
         root.getObjectByName('rim_'+key).material=new T.MeshStandardMaterial({color:0x8c949b,metalness:.91,roughness:.22})
       }
       root.position.y=-new T.Box3().setFromObject(root,true).min.y
+      poseDriver=addDriver(root)
       car.add(root)
       setMessage('')
     },undefined,()=>{if(!dead)setMessage('車輛載入失敗，請重新整理頁面')})
@@ -203,7 +205,9 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       const drift=Math.min(.29,deficit*.42)*(1-Math.exp(-slip*.85))
       car.rotation.y=heading+drift
       roll-=distance/.355
-      wheels.forEach((w,i)=>w.rotation.set(roll-Math.PI/2,i<2?Math.atan(2.65/r)-drift*.57:0,0,'YXZ'))
+      const steer=Math.atan(2.65/r)-drift*.57
+      wheels.forEach((w,i)=>w.rotation.set(roll-Math.PI/2,i<2?steer:0,0,'YXZ'))
+      poseDriver?.(steer,driver)
       for(const m of marks)if(m.visible){
         m.material.opacity-=dt*.23
         if(m.material.opacity<=0)m.visible=false
@@ -231,7 +235,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       scene.fog.near=overview?camera.position.length()+r:12;scene.fog.far=overview?scene.fog.near+410:205
       if(model)model.getObjectByName("glass").visible=!driver
       if(driver){
-        point.set(-.32,1.045,-.32).applyQuaternion(car.quaternion).add(car.position)
+        point.set(-.346,1.045+(model?.position.y||0),-.032).applyQuaternion(car.quaternion).add(car.position)
         target.set(Math.sin(yaw)*8,-.8-(pitch-.185)*5,-8*Math.cos(yaw)).applyQuaternion(car.quaternion).add(point)
       }else{
         const a=overview?yaw:heading+yaw+.58
