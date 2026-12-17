@@ -1,3 +1,4 @@
+import {createPath,advancePath} from './path.js'
 import {cockpit} from './cockpit'
 import React,{useEffect,useRef,useState} from 'react'
 import * as T from 'three'
@@ -143,7 +144,8 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     }
     const point=new T.Vector3(),target=new T.Vector3(),offset=new T.Vector3()
     const rear=[new T.Vector3(),new T.Vector3()],contact=new T.Vector3()
-    let x=0,z=0,angle=0,slipAngle=0,roll=0,wait=0,last=0,lastUI=-100,mode,token,reset,r,v,mu,mark=0,trail=0,fade=0
+    let path=createPath()
+    let roll=0,wait=0,last=0,lastUI=-100,mode,token,reset,r,v,mu,mark=0,trail=0,fade=0
     function clearTrack(){
       
       if(terrain)release(terrain)
@@ -158,57 +160,46 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       const dt=p.running&&model?Math.min((now-last)*.001,.06)*p.timeScale:0
       last=now
       if(p.radius!==r||p.speedMs!==v||p.mu!==mu||p.resetToken!==reset){
-        const continued=p.radius===r&&p.resetToken===reset&&v*v>mu*GRAVITY*r&&p.speedMs**2>p.mu*GRAVITY*r
         if(p.radius!==r){clearTrack();terrain=track(scene,p.radius,road,grass,atlas)}
-        if(p.resetToken!==reset)angle=0
-        r=p.radius;v=p.speedMs;mu=p.mu;reset=p.resetToken
-        if(!continued){
-          x=r;z=0
-          wait=slipAngle=trail=fade=0
-          rear.forEach(pt=>pt.setScalar(0));marks.forEach(m=>m.visible=false)
+        if(p.resetToken!==reset){
+          path=createPath()
+          wait=fade=0
         }
+        if(p.radius!==r||p.resetToken!==reset||p.speedMs**2<=p.mu*GRAVITY*p.radius){
+          trail=0
+          rear.forEach(pt=>pt.setScalar(0))
+          if(p.radius!==r||p.resetToken!==reset)marks.forEach(m=>m.visible=false)
+        }
+        r=p.radius;v=p.speedMs;mu=p.mu;reset=p.resetToken
       }
       if(mode!==p.cameraMode||token!==p.cameraResetToken){
         mode=p.cameraMode;token=p.cameraResetToken;yaw=0;zoom=1;pitch=mode==='overview'?1.03:.185
       }
       const overview=mode==='overview',driver=mode==='cockpit'
       const R=Math.max(r,v*v/(mu*GRAVITY))
-      let distance=wait>0?0:v*dt
+      let distance=0
       if(wait>0){
         wait=Math.max(0,wait-(p.running?(now-frameStart)*.001:0))
         fade=1-wait/.45
-        if(!wait){x=r;z=0;slipAngle=0;trail=0;rear.forEach(pt=>pt.setScalar(0));marks.forEach(m=>m.visible=false)}
-      }
-      else if(R>r){
-        // Integrate an arc from the current pose, including during live speed changes.
-        const advance=a=>2*R*Math.sin(a/2)
-        const dx=a=>-advance(a)*Math.sin(slipAngle+a/2)
-        const dz=a=>-advance(a)*Math.cos(slipAngle+a/2)
-        let turn=Math.min(distance/R,Math.PI-slipAngle)
-        if(Math.hypot(x+dx(turn),z+dz(turn))>=r+10){
-          let lo=0,hi=turn
-          for(let i=0;i<20;i++){
-            const mid=(lo+hi)/2
-            if(Math.hypot(x+dx(mid),z+dz(mid))<r+10)lo=mid
-            else hi=mid
-          }
-          turn=lo;wait=.45
+        if(!wait){
+          path=createPath()
+          trail=0
+          rear.forEach(pt=>pt.setScalar(0))
+          marks.forEach(m=>m.visible=false)
         }
-        distance=turn*R
-        x+=dx(turn);z+=dz(turn);slipAngle+=turn
-        if(slipAngle>=Math.PI-1e-9)wait=.45
-      }else angle+=distance/r
-      if(!wait&&fade>0)fade=Math.max(0,fade-dt*2)
+      }else{
+        distance=advancePath(path,r,v,mu,dt)
+        if(path.hit)wait=.45
+        fade=Math.max(0,fade-dt*2)
+      }
       if(curtain.current)curtain.current.style.opacity=fade
-      const slip=Math.max(0,Math.hypot(x,z)-r)
-      const heading=angle+slipAngle
-      car.position.set(x*Math.cos(angle)+z*Math.sin(angle),0,z*Math.cos(angle)-x*Math.sin(angle))
-      // Visual slip angle only. The mass centre still follows the friction-limited arc.
+      const slip=Math.max(0,path.offset)
+      const heading=path.angle-path.outward
+      car.position.set((r+path.offset)*Math.cos(path.angle),0,-(r+path.offset)*Math.sin(path.angle))
       const deficit=1-r/R
-      const drift=Math.min(.29,deficit*.42)*(1-Math.exp(-slip*.85))
-      car.rotation.y=heading+drift
+      car.rotation.y=heading+path.drift
       roll-=distance/.355
-      const steer=Math.atan(2.65/r)-drift*.57
+      const steer=path.steering
       wheels.forEach((w,i)=>w.rotation.set(roll-Math.PI/2,i<2?steer:0,0,'YXZ'))
       poseDriver?.(steer,driver)
       for(const m of marks)if(m.visible){
@@ -218,7 +209,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       // Connect successive wheel contacts rather than stamping tangent rectangles.
       if(R>r){
         trail+=distance
-        if(trail>=.28||slipAngle===0||!rear[0].lengthSq()){
+        if(trail>=.28||!rear[0].lengthSq()){
           rear.forEach((prev,i)=>{
             contact.set(i ? .82 : -.82,.023,1.49).applyQuaternion(car.quaternion).add(car.position)
             if(prev.lengthSq()&&trail>=.28&&slip>.035){
@@ -267,7 +258,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     }
   },[])
   return <div className={'scene-canvas'+(touchOrbit?' touch-orbit-enabled':'')} ref={hostRef} aria-label="水平圓形彎道試車場">
-    <div className="replay-fade" ref={curtain}>本次滑移結束 · 重新入彎</div>
+    <div className="replay-fade" ref={curtain}>碰到外側護欄 · 重新入彎</div>
     {message&&<span className="load-car">{message}</span>}
     {cameraMode==='overview'&&<span ref={marker} className="vehicle-marker" />}
     {showForces&&<div className="inset-force">
@@ -276,6 +267,8 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     </div>}
   </div>
 }
+
+
 
 
 

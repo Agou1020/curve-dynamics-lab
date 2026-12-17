@@ -227,7 +227,7 @@ export default function App() {
     setMu(preset.mu);
     setRadius(preset.radius);
     setSpeedKmh(preset.speedKmh);
-    reset();
+    setRunning(true);
   };
 
   useEffect(() => {
@@ -307,7 +307,7 @@ export default function App() {
                 <div><i style={{width:Math.min(100,100*speedKmh/physics.maxSpeedKmh)+'%'}}/></div>
                 極限　{formatNumber(physics.maxSpeedKmh,1)} km/h
               </div>
-              <div className="displacement">外側偏移　<b>{formatNumber(slipMeters,2)}</b> m</div>
+              <div className="displacement">{slipMeters>=.005 && physics.status!=='over' ? (speedKmh===0?'停車中':'回正中'):'外側偏移'}　<b>{formatNumber(slipMeters,2)}</b> m</div>
             </div>
             <div className="scene-controls">
               <div className="transport-controls">
@@ -345,7 +345,7 @@ export default function App() {
                 </div>
               </section>
             )}
-              <div className="scene-caption"><span><i className="legend-line" />水平彎道・外側緩衝區</span><span className="scene-camera-hint"><Hand size={13} />拖曳旋轉・滾輪縮放</span><span className="scene-physics-note">偏移達 10 m 後自動重播</span></div>
+              <div className="scene-caption"><span><i className="legend-line" />水平彎道・外側緩衝區</span><span className="scene-camera-hint"><Hand size={13} />拖曳旋轉・滾輪縮放</span><span className="scene-physics-note">恢復抓地後回正，碰護欄才重播</span></div>
           </article>
 
           <aside id="parameters" className="panel parameter-panel">
@@ -441,7 +441,7 @@ export default function App() {
           <div className="conclusion-stat"><span>最大安全速度</span><strong>{formatNumber(physics.maxSpeedKmh, 1)}<small>km/h</small></strong><span className="conclusion-state"><i className={`condition-pulse ${physics.status}`} />{physics.status === 'over' ? '已超速' : physics.status === 'critical' ? '理論臨界' : physics.status === 'near' ? '接近極限' : '安全通過'}</span></div>
         </section>
 
-        <section className="assumptions"><p>打滑示意沿用 μₛg 作為側向加速度上限，假設等速，轉彎半徑增為 v²/(μₛg)。偏移達 10 m 或完成半圈後重播。未模擬動摩擦、煞車及碰撞。</p>
+        <section className="assumptions"><p>打滑與回正都以 μₛg 為側向加速度上限。恢復抓地後，車輛會逐步修正行駛方向，可能短暫繼續外滑。車身碰到外側護欄才自動重播。未模擬動摩擦、煞車與碰撞後的運動。</p>
           <div className="assumptions-title"><Wind size={17} /><span>模型假設與限制</span></div>
           <div className="assumption-list"><span>水平無傾角彎道</span><span>採用靜摩擦模型</span><span>忽略空氣阻力</span><span>忽略懸吊與輪胎變形</span><span>假設四輪充分接地</span><span>簡化為質點向心運動</span></div>
           <p><Info size={14} />實際道路安全還受到輪胎狀況、路面濕滑、車身動態與駕駛反應影響；本模擬呈現理想化物理上限。</p>
