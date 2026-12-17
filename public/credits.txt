@@ -1,0 +1,15 @@
+Motion Lab — 3D assets
+
+Ferrari 458 Italia by vicent091036
+https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6
+https://creativecommons.org/licenses/by/4.0/
+GLB from the Three.js car example, with custom materials and wheel animation.
+https://threejs.org/examples/webgl_materials_car.html
+
+Environment and textures by Poly Haven (CC0)
+https://polyhaven.com/a/spruit_sunrise
+https://polyhaven.com/a/aerial_asphalt_01
+https://polyhaven.com/a/aerial_grass_rock
+
+Draco decoder by Google, Apache 2.0
+https://github.com/google/draco/blob/main/LICENSE

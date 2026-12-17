@@ -18,7 +18,7 @@ const EXPERIMENT_PRESETS = [
 const REPORT_STEPS = [
   { title: '課本基準｜抵達理論極限', preset: EXPERIMENT_PRESETS[0], focus: '比較目前速度與理論上限；題目基準速度約落在臨界值。' },
   { title: '安全通過｜摩擦力足以供應', preset: EXPERIMENT_PRESETS[1], focus: '向心力需求低於最大靜摩擦力，車輛沿彎道穩定行駛。' },
-  { title: '超速打滑｜抓地力不足', preset: EXPERIMENT_PRESETS[2], focus: '所需向心力超過摩擦上限；差額形成向外加速度，車輛偏離圓弧。' },
+  { title: '超速打滑｜抓地力不足', preset: EXPERIMENT_PRESETS[2], focus: '所需向心力超過摩擦上限，車輛只能沿較大的半徑轉彎。' },
 ];
 const PRESENTATION_PAGES = [
   '封面', '研究問題與模擬畫面', '模型假設', '受力分析', '計算過程', '摩擦係數影響', '結論',
@@ -95,14 +95,14 @@ function ForceDiagram({ physics, mass }) {
         <rect x="142" y="115" width="96" height="36" rx="10" fill="#dbe5e8" stroke="#82949a" strokeWidth="2" />
         <path d="M158 115 L175 98 H218 L231 115" fill="#173247" stroke="#6d8c9a" strokeWidth="2" />
         <circle cx="160" cy="151" r="8" fill="#121b22" /><circle cx="220" cy="151" r="8" fill="#121b22" />
-        <path d="M185 116 L185 46" stroke="#ff777e" strokeWidth="3" markerEnd="url(#arrow-red)" />
-        <text x="194" y="57" fill="#ff9296" fontSize="13" fontWeight="700">重力 mg = {formatForce(mass * GRAVITY)} N</text>
+        <path d="M185 117 L185 176" stroke="#ff777e" strokeWidth="3" markerEnd="url(#arrow-red)" />
+        <text x="197" y="194" fill="#ff9296" fontSize="13" fontWeight="700">重力 mg = {formatForce(mass * GRAVITY)} N</text>
         <path d="M236 142 L236 75" stroke="#57d8ff" strokeWidth="3" markerEnd="url(#arrow-blue)" />
         <text x="246" y="84" fill="#7fe2ff" fontSize="13" fontWeight="700">正向力 N</text>
         <path d="M142 128 L61 128" stroke="#ffca6a" strokeWidth="3" markerEnd="url(#arrow-gold)" />
-        <text x="39" y="112" fill="#ffdb8e" fontSize="12" fontWeight="700">靜摩擦力 fₛ</text>
+        <text x="39" y="112" fill="#ffdb8e" fontSize="12" fontWeight="700">{physics.status==='over'?'側向力上限':'靜摩擦力 fₛ'}</text>
         <path d="M142 143 L89 143" stroke="#76efbd" strokeWidth="3" markerEnd="url(#arrow-mint)" />
-        <text x="32" y="161" fill="#8cf2c7" fontSize="12" fontWeight="700">aᶜ = {formatNumber(physics.centripetalAcceleration, 2)} m/s²</text>
+        <text x="32" y="161" fill="#8cf2c7" fontSize="12" fontWeight="700">aᶜ = {formatNumber(Math.min(physics.centripetalAcceleration, physics.maxStaticFriction/mass), 2)} m/s²</text>
         <circle cx="22" cy="134" r="5" fill="#ffca6a" /><text x="10" y="123" fill="#d4e1e6" fontSize="11">圓心</text>
         <path d="M256 34 H342" stroke="#30414c" strokeWidth="6" strokeLinecap="round" />
         <path d={`M256 34 H${256 + 86 * safeRatio}`} stroke={physics.status === 'over' ? '#ff777e' : '#76efbd'} strokeWidth="6" strokeLinecap="round" />
@@ -112,7 +112,7 @@ function ForceDiagram({ physics, mass }) {
         <span><i className="legend-dot red" />重力</span><span><i className="legend-dot blue" />正向力</span>
         <span><i className="legend-dot gold" />靜摩擦力</span><span><i className="legend-dot mint" />向心加速度</span>
       </div>
-      <p className="micro-note">向心力不是額外的力；此水平彎道上，水平方向合力由靜摩擦力提供。</p>
+      <p className="micro-note">向心力是合力朝圓心的分量。維持原彎道需要 {formatForce(physics.requiredForce)} N，模擬中輪胎提供 {formatForce(Math.min(physics.requiredForce,physics.maxStaticFriction))} N。</p>
     </div>
   );
 }
@@ -131,7 +131,7 @@ export default function App() {
   const [speedKmh, setSpeedKmh] = useState(DEFAULTS.speedKmh);
   const [running, setRunning] = useState(true);
   const [timeScale, setTimeScale] = useState(1);
-  const [showForces, setShowForces] = useState(true);
+  const [showForces, setShowForces] = useState(false);
   const [cameraMode, setCameraMode] = useState('follow');
   const [cameraResetToken, setCameraResetToken] = useState(0);
   const [touchOrbit, setTouchOrbit] = useState(false);
@@ -264,25 +264,7 @@ export default function App() {
       </header>
 
       <main id="top" className="page-content">
-        <section className="hero">
-          <div className="hero-copy">
-            <div className="eyebrow"><span>INTERACTIVE SIMULATION</span><b>動力學・圓周運動</b></div>
-            <h1>彎道上的<span>安全速度</span></h1>
-            <p>當輪胎抓地力成為向心力的唯一來源，速度的邊界在哪裡？調整條件，親自觀察摩擦極限如何改變車輛的路徑。</p>
-            <div className="hero-meta"><span><i className="live-dot" />即時物理運算</span><span>水平無傾角彎道</span><span>SI 單位制</span></div>
-            <div className="hero-actions">
-              <a className="hero-primary" href="#simulation"><Play size={15} fill="currentColor" />操作模擬</a>
-              <a className="hero-secondary" href="#theory">查看計算過程 <ArrowRight size={15} /></a>
-            </div>
-          </div>
-          <div className="hero-equation">
-            <span className="equation-label">核心關係式</span>
-            <MathLine tex="v_{\max}=\sqrt{\mu_s g r}" />
-            <div className="equation-result"><span>題目基準解</span><strong>27.6 <small>km/h</small></strong></div>
-            <div className="equation-foot">μ = 0.10 <i /> r = 60 m <i /> g = 9.81 m/s²</div>
-          </div>
-        </section>
-
+        <div className="lab-title"><div><small>VEHICLE DYNAMICS　 /　 03–15</small><h1>彎道行駛與最大安全速度</h1></div>
         <nav className="section-nav" aria-label="專題快速導覽">
           <a href="#simulation">操作模擬</a>
           <a href="#parameters">參數控制</a>
@@ -290,7 +272,7 @@ export default function App() {
           <a href="#force-analysis">受力分析</a>
           <a href="#theory">計算過程</a>
           <a href="#conclusion">結論與限制</a>
-        </nav>
+        </nav></div>
 
         <section className="workspace-grid" aria-label="互動模擬與參數控制">
           <article id="simulation" className="panel simulation-panel">
@@ -303,14 +285,14 @@ export default function App() {
                 radius={radius} speedMs={physics.speedMs} mu={mu} running={running} timeScale={timeScale}
                 showForces={showForces} cameraMode={cameraMode} cameraResetToken={cameraResetToken} resetToken={resetToken} onSlip={setSlipMeters} touchOrbit={touchOrbit}
               />
-              <div className="scene-overlay scene-topline"><span><i className="live-dot" /> LIVE PHYSICS</span><span>R = {radius} m <b>·</b> μ = {mu.toFixed(2)}</span></div>
+              <div className="scene-overlay scene-topline"><span><i className="live-dot" /> {running?'即時模擬':'已暫停'}</span><span>R = {radius} m <b>·</b> μ = {mu.toFixed(2)}</span></div>
               <button className={`touch-orbit-toggle${touchOrbit ? ' active' : ''}`} aria-pressed={touchOrbit} onClick={() => setTouchOrbit((value) => !value)}><Hand size={15} />{touchOrbit ? '完成旋轉' : '旋轉視角'}</button>
-              <div className="scene-overlay scene-telemetry">
-                <span className="telemetry-label">LATERAL SLIP</span><strong className={slipMeters > 0.05 ? 'danger-text' : ''}>{formatNumber(slipMeters, 2)} <small>m</small></strong>
-                <span className="telemetry-foot">{slipMeters > 0.05 ? `外側偏移 · a净 = ${formatNumber(physics.excessAcceleration, 2)} m/s²` : '車輛沿圓弧穩定行駛'}</span>
+              <div className={'instrument '+physics.status}>
+                <strong>{formatNumber(speedKmh,1)}</strong><small>km/h</small>
+                <div><i style={{width:Math.min(100,100*speedKmh/physics.maxSpeedKmh)+'%'}}/></div>
+                極限　{formatNumber(physics.maxSpeedKmh,1)} km/h
               </div>
-              <div className="scene-overlay scene-condition"><span className={`condition-pulse ${physics.status}`} />{physics.status === 'over' ? '抓地力不足・向外滑移' : physics.status === 'critical' ? '已達理論最大安全速度' : physics.status === 'near' ? '接近摩擦極限' : '抓地力充足'}</div>
-              {cameraMode === 'cockpit' && <div className="scene-overlay cockpit-hud"><span>LIVE SPEED</span><strong>{formatNumber(speedKmh, 1)}<small>km/h</small></strong><span>LIMIT {formatNumber(physics.maxSpeedKmh, 1)} km/h</span></div>}
+              <div className="displacement">外側偏移　<b>{formatNumber(slipMeters,2)}</b> m</div>
             </div>
             <div className="scene-controls">
               <div className="transport-controls">
@@ -348,7 +330,7 @@ export default function App() {
                 </div>
               </section>
             )}
-              <div className="scene-caption"><span><i className="legend-line" />水平彎道・外側碎石緩衝圈</span><span className="scene-camera-hint"><Hand size={13} />拖曳旋轉・滾輪／雙指縮放</span><span className="scene-physics-note">車道寬度不變；曲率隨 r 變化，物理量依 SI 計算</span></div>
+              <div className="scene-caption"><span><i className="legend-line" />水平彎道・外側緩衝區</span><span className="scene-camera-hint"><Hand size={13} />拖曳旋轉・滾輪縮放</span><span className="scene-physics-note">偏移達 10 m 後自動重播</span></div>
           </article>
 
           <aside id="parameters" className="panel parameter-panel">
@@ -359,10 +341,10 @@ export default function App() {
               <SliderField label="汽車質量" value={mass} unit="kg" min={500} max={2000} step={50} onChange={setMass} hint="車重影響力的大小，但不影響速度上限" disabled={guidedStep >= 0} />
               <SliderField label="輪胎摩擦係數 μₛ" value={mu} unit="" min={0.05} max={1} step={0.01} digits={2} onChange={setMu} hint="靜摩擦係數" disabled={guidedStep >= 0} />
               <SliderField label="彎道半徑 r" value={radius} unit="m" min={20} max={150} step={1} onChange={setRadius} hint="曲率半徑" disabled={guidedStep >= 0} />
-              <SliderField label="汽車速度 v" value={speedKmh} unit="km/h" min={0} max={120} step={0.5} digits={1} onChange={setSpeedKmh} hint="目前行駛速度" disabled={guidedStep >= 0} />
+              <SliderField label="汽車速度 v" value={speedKmh} unit="km/h" min={0} max={120} step={0.1} digits={1} onChange={setSpeedKmh} hint="目前行駛速度" disabled={guidedStep >= 0} />
             </div>
             <div className={`limit-card ${physics.status}`}>
-              <div className="limit-card-top"><span>摩擦力使用率</span><span>{formatNumber(physics.demandRatio * 100, 0)}%</span></div>
+              <div className="limit-card-top"><span>摩擦力需求比</span><span>{formatNumber(physics.demandRatio * 100, 0)}%</span></div>
               <div className="limit-track"><span style={{ width: `${Math.min(physics.demandRatio * 100, 100)}%` }} /></div>
               <div className="limit-card-bottom"><span>需求 {formatForce(physics.requiredForce)} N</span><span>上限 {formatForce(physics.maxStaticFriction)} N</span></div>
             </div>
@@ -376,7 +358,7 @@ export default function App() {
           <Metric icon={BadgeCheck} label="最大安全速度" value={formatNumber(physics.maxSpeedKmh, 1)} unit="km/h" accent="mint-text" />
           <Metric icon={Activity} label="所需向心力" value={formatForce(physics.requiredForce)} unit="N" />
           <Metric icon={Waves} label="最大靜摩擦力" value={formatForce(physics.maxStaticFriction)} unit="N" />
-          <Metric icon={ArrowRight} label="向心加速度" value={formatNumber(physics.centripetalAcceleration, 2)} unit="m/s²" />
+          <Metric icon={ArrowRight} label="所需向心加速度" value={formatNumber(physics.centripetalAcceleration, 2)} unit="m/s²" />
         </section>
 
         <section id="analysis" className="analysis-grid">
@@ -445,13 +427,13 @@ export default function App() {
           <div className="conclusion-stat"><span>最大安全速度</span><strong>{formatNumber(physics.maxSpeedKmh, 1)}<small>km/h</small></strong><span className="conclusion-state"><i className={`condition-pulse ${physics.status}`} />{physics.status === 'over' ? '已超速' : physics.status === 'critical' ? '理論臨界' : physics.status === 'near' ? '接近極限' : '安全通過'}</span></div>
         </section>
 
-        <section className="assumptions">
+        <section className="assumptions"><p>打滑示意沿用 μₛg 作為側向加速度上限，假設等速，轉彎半徑增為 v²/(μₛg)。偏移達 10 m 或完成半圈後重播。未模擬動摩擦、煞車及碰撞。</p>
           <div className="assumptions-title"><Wind size={17} /><span>模型假設與限制</span></div>
           <div className="assumption-list"><span>水平無傾角彎道</span><span>採用靜摩擦模型</span><span>忽略空氣阻力</span><span>忽略懸吊與輪胎變形</span><span>假設四輪充分接地</span><span>簡化為質點向心運動</span></div>
           <p><Info size={14} />實際道路安全還受到輪胎狀況、路面濕滑、車身動態與駕駛反應影響；本模擬呈現理想化物理上限。</p>
         </section>
 
-        <footer className="footer"><span>彎道動力學實驗室 <i>·</i> 汽車最大安全速度</span><span>PHYSICS IN MOTION <b>01</b></span></footer>
+        <footer className="footer"><span>彎道動力學實驗室 <i>·</i> 汽車最大安全速度</span><span><a href="./credits.txt" target="_blank">模型與材質來源 ↗</a></span></footer>
       </main>
       {presentationOpen && (
         <div className="presentation-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPresentationOpen(false); }}>
@@ -499,7 +481,7 @@ export default function App() {
           </div>
         </div>
         <input
-          className="mobile-speed-slider" type="range" min="0" max="120" step="0.5" value={speedKmh}
+          className="mobile-speed-slider" type="range" min="0" max="120" step="0.1" value={speedKmh}
           disabled={guidedStep >= 0} aria-label="汽車速度，公里每小時"
           style={{ '--range-progress': `${(speedKmh / 120) * 100}%` }}
           onChange={(event) => setSpeedKmh(Number(event.target.value))}
@@ -520,10 +502,10 @@ export default function App() {
               <SliderField label="汽車質量" value={mass} unit="kg" min={500} max={2000} step={50} onChange={setMass} disabled={guidedStep >= 0} />
               <SliderField label="輪胎摩擦係數 μₛ" value={mu} unit="" min={0.05} max={1} step={0.01} digits={2} onChange={setMu} disabled={guidedStep >= 0} />
               <SliderField label="彎道半徑 r" value={radius} unit="m" min={20} max={150} step={1} onChange={setRadius} disabled={guidedStep >= 0} />
-              <SliderField label="汽車速度 v" value={speedKmh} unit="km/h" min={0} max={120} step={0.5} digits={1} onChange={setSpeedKmh} disabled={guidedStep >= 0} />
+              <SliderField label="汽車速度 v" value={speedKmh} unit="km/h" min={0} max={120} step={0.1} digits={1} onChange={setSpeedKmh} disabled={guidedStep >= 0} />
             </div>
             <div className={`limit-card ${physics.status}`}>
-              <div className="limit-card-top"><span>摩擦力使用率</span><span>{formatNumber(physics.demandRatio * 100, 0)}%</span></div>
+              <div className="limit-card-top"><span>摩擦力需求比</span><span>{formatNumber(physics.demandRatio * 100, 0)}%</span></div>
               <div className="limit-track"><span style={{ width: `${Math.min(physics.demandRatio * 100, 100)}%` }} /></div>
               <div className="limit-card-bottom"><span>需求 {formatForce(physics.requiredForce)} N</span><span>上限 {formatForce(physics.maxStaticFriction)} N</span></div>
             </div>
