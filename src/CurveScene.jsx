@@ -1,5 +1,5 @@
 import {skyDome,reflections} from './lighting'
-import {createPath,advancePath} from './path.js'
+import {createPath,advancePath,wheelAngle} from './path.js'
 import {cockpit} from './cockpit'
 import React,{useEffect,useRef,useState} from 'react'
 import * as T from 'three'
@@ -20,6 +20,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
   const [ultra,setUltra]=useState(()=>window.innerWidth>760)
   const quality=useRef(ultra)
   useEffect(()=>{quality.current=ultra},[ultra])
+  const turnLabel=useRef(null)
   const curtain=useRef(null)
   const marker=useRef(null)
   const [message,setMessage]=useState('正在載入試車場…')
@@ -76,7 +77,12 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       root.getObjectByName('trim').material=new T.MeshStandardMaterial({color:0x17191e,metalness:.6,roughness:.3})
       for(const key of ['fl','fr','rl','rr']){
         const wheel=root.getObjectByName('wheel_'+key)
-        wheels.push(wheel)
+        const pivot=new T.Group()
+        pivot.position.copy(wheel.position)
+        wheel.parent.add(pivot)
+        pivot.add(wheel)
+        wheel.position.set(0,0,0)
+        wheels.push({wheel,pivot,baseRotation:wheel.quaternion.clone(),spin:0})
         root.getObjectByName('rim_'+key).material=new T.MeshStandardMaterial({color:0x8c949b,metalness:.91,roughness:.22})
       }
       root.position.y=-new T.Box3().setFromObject(root,true).min.y
@@ -160,7 +166,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     const point=new T.Vector3(),target=new T.Vector3(),offset=new T.Vector3()
     const rear=[new T.Vector3(),new T.Vector3()],contact=new T.Vector3()
     let path=createPath()
-    let roll=0,wait=0,last=0,lastUI=-100,mode,token,reset,r,v,mu,mark=0,trail=0,fade=0
+    let wait=0,last=0,lastUI=-100,mode,token,reset,r,v,mu,mark=0,trail=0,fade=0
     function clearTrack(){
       
       if(terrain)release(terrain)
@@ -214,9 +220,20 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       car.position.set((r+path.offset)*Math.cos(path.angle),0,-(r+path.offset)*Math.sin(path.angle))
       const deficit=1-r/R
       car.rotation.y=heading+path.drift
-      roll-=distance/.355
       const steer=path.steering
-      wheels.forEach((w,i)=>w.rotation.set(roll-Math.PI/2,i<2?steer:0,0,'YXZ'))
+      wheels.forEach((w,i)=>{
+        const x=w.pivot.position.x
+        const turn=i<2?wheelAngle(steer,x):0
+        w.pivot.rotation.y=turn
+        const ratio=(1+x*Math.tan(steer)/2.65)/Math.cos(turn)
+        w.spin=(w.spin-distance*ratio/.355)%(Math.PI*2)
+        w.wheel.quaternion.copy(w.baseRotation)
+        w.wheel.rotateX(w.spin)
+      })
+      if(turnLabel.current && (!turnLabel.current.textContent||now-lastUI>85)){
+        const left=wheelAngle(steer,-.843)*180/Math.PI
+        turnLabel.current.textContent=(left<-.05?'反打右轉 ':left>.05?'向左轉 ':'回正 ')+Math.abs(left).toFixed(1)+'°'
+      }
       poseDriver?.(steer,driver)
       for(const m of marks)if(m.visible){
         m.material.opacity-=dt*.23
@@ -240,7 +257,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
           trail=0
         }
       }
-      if(now-lastUI>85){p.onSlip(slip);lastUI=now}
+      if(now-lastUI>85||!p.running){p.onSlip(slip);lastUI=now}
       sun.target.position.copy(car.position);sun.position.copy(car.position).add(offset.set(-26,15,-17))
       scene.fog.near=overview?camera.position.length()+r:12;scene.fog.far=overview?scene.fog.near+410:225
       if(model)model.getObjectByName("glass").visible=!driver
@@ -253,6 +270,12 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
         target.set(0,.77,-.65).applyAxisAngle(camera.up,heading).add(car.position)
         if(overview)target.set(0,0,0)
         point.set(Math.sin(a)*Math.cos(pitch),Math.sin(pitch),Math.cos(a)*Math.cos(pitch)).multiplyScalar(length).add(target)
+      }
+      if(mode==='tyre'){
+        target.set(-.84,.45,-1.15).applyQuaternion(car.quaternion).add(car.position)
+        const orbit=car.rotation.y+yaw-2.49
+        const dist=2.65*zoom
+        point.set(Math.sin(orbit)*dist,Math.sin(pitch)*dist*.68,Math.cos(orbit)*dist).add(target)
       }
       const fov=driver?78:44
       if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
@@ -279,6 +302,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
   return <div className={'scene-canvas'+(touchOrbit?' touch-orbit-enabled':'')} ref={hostRef} aria-label="水平圓形彎道試車場">
     <div className="replay-fade" ref={curtain}>碰到外側護欄 · 重新入彎</div>
     <button className="quality-switch" aria-pressed={ultra} title="切換繪圖品質" onClick={()=>setUltra(q=>!q)}>{ultra?'高畫質':'流暢'}</button>
+    {cameraMode==='tyre'&&<span className="tyre-readout">左前輪　<b ref={turnLabel}/></span>}
     {message&&<span className="load-car">{message}</span>}
     {cameraMode==='overview'&&<span ref={marker} className="vehicle-marker" />}
     {showForces&&<div className="inset-force">
@@ -287,6 +311,8 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     </div>}
   </div>
 }
+
+
 
 
 

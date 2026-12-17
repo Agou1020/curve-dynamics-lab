@@ -45,11 +45,19 @@ export function advancePath(s,r,v,mu,dt){
     const slip=over?Math.min(.29,(1-r*limit)*.42)*(1-Math.exp(-Math.max(0,s.offset)*.85)):0
     const follow=1-Math.exp(-dt/count/.24)
     s.drift+=(slip-s.drift)*follow
-    s.steering+=(Math.atan(2.65*(over?1/r:k))-s.drift*.57-s.steering)*follow
+    // Point the front tyres toward the travel direction as the rear steps out.
+    const target=Math.atan(2.65*(over?1/r:k))-s.drift
+    s.steering+=(target-s.steering)*follow
     if(s.offset>9.8 && touchesRail(s,r)){
       s.hit=true
       return (i+1)*ds
     }
   }
   return length
+}
+
+// Ackermann steering around a shared instantaneous centre. Left is -X.
+export function wheelAngle(steer,x){
+  const tangent=Math.tan(steer)
+  return Math.atan2(2.65*tangent,2.65+x*tangent)
 }

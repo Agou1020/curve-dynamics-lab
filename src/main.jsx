@@ -12,3 +12,4 @@ createRoot(document.getElementById('root')).render(
 );
 import './circuit.css';
 import './tuning.css';
+import './paddock.css';
