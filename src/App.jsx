@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BadgeCheck, CarFront, ChevronLeft, ChevronRight,
   CircleHelp, Download, Gauge, Hand, Info, Maximize2, Minimize2, Pause, Play, Presentation, RotateCcw, ShieldAlert,
-  SlidersHorizontal, Sparkles, Wind, Waves, X,
+  Weight, Radius, Disc3, Minus, Plus, SlidersHorizontal, Sparkles, Wind, Waves, X,
 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import katex from 'katex';
@@ -65,18 +65,33 @@ function Metric({ icon: Icon, label, value, unit, accent = '' }) {
 }
 
 function SliderField({ label, value, unit, min, max, step, onChange, digits = 0, hint, disabled = false }) {
-  const progress = ((value - min) / (max - min)) * 100;
-  return (
-    <label className="slider-field">
-      <span className="slider-label"><span>{label}</span><span className="slider-number">{Number(value).toFixed(digits)} <i>{unit}</i></span></span>
-      <input
-        type="range" min={min} max={max} step={step} value={value} disabled={disabled}
-        style={{ '--range-progress': `${progress}%` }}
-        onChange={(event) => onChange(Number(event.target.value))}
-      />
-      <span className="slider-hint"><span>{min}</span>{hint && <em>{hint}</em>}<span>{max} {unit}</span></span>
-    </label>
-  );
+  const Icon=unit==='kg'?Weight:unit==='m'?Radius:unit?Gauge:Disc3
+  const adjust=dir=>onChange(Math.max(min,Math.min(max,Number((value+dir*step).toFixed(digits)))))
+  return <div className="slider-field tuning">
+    <div className="tuning-title">
+      <span><Icon size={17}/>{label}</span>
+      <div className="stepper">
+        <button aria-label={'減少'+label} disabled={disabled||value<=min} onClick={()=>adjust(-1)}><Minus size={14}/></button>
+        <output>{value.toFixed(digits)} <small>{unit}</small></output>
+        <button aria-label={'增加'+label} disabled={disabled||value>=max} onClick={()=>adjust(1)}><Plus size={14}/></button>
+      </div>
+    </div>
+    <input type="range" aria-label={label} min={min} max={max} step={step} value={value} disabled={disabled}
+      style={{'--range-progress':(value-min)/(max-min)*100+'%'}} onChange={event=>onChange(+event.target.value)}/>
+    <div className="ticks"><span>{min}</span><i/><span>{max}</span></div>
+  </div>
+}
+
+function Grip({physics:p}){
+  const load=p.demandRatio*100
+  const margin=p.maxStaticFriction-p.requiredForce
+  return <div className={'grip '+p.status}>
+    <div className="ring" style={{'--fraction':Math.min(100,load)+'%'}}>
+      <strong>{Math.round(load)}%</strong><small>抓地需求</small>
+    </div>
+    <div><span>{margin<0?'側向力不足':'剩餘抓地力'}</span><strong>{formatForce(Math.abs(margin))} <small>N</small></strong>
+    <small>需求 {formatForce(p.requiredForce)} ／ 上限 {formatForce(p.maxStaticFriction)} N</small></div>
+  </div>
 }
 
 function ForceDiagram({ physics, mass }) {
@@ -334,22 +349,21 @@ export default function App() {
           </article>
 
           <aside id="parameters" className="panel parameter-panel">
-            <div className="panel-heading"><div><span className="section-index">02 / PARAMETERS</span><h2>調整實驗條件</h2></div><span className="heading-icon"><SlidersHorizontal size={18} /></span></div>
+            <div className="panel-heading"><div><span className="section-index">02 / PARAMETERS</span><h2>調整實驗條件</h2></div><button className="restore" disabled={guidedStep>=0} onClick={()=>applyPreset(EXPERIMENT_PRESETS[0])}><RotateCcw size={14}/>還原</button></div>
             <div className="parameter-intro"><span className="parameter-dot" />{guidedStep >= 0 ? '報告展示中，案例參數暫時固定' : '拖曳滑桿，即時更新計算與模擬'}</div>
-            <div className="preset-row"><span>快速實驗</span><div>{EXPERIMENT_PRESETS.map((preset) => <button key={preset.label} onClick={() => applyPreset(preset)} disabled={guidedStep >= 0}>{preset.label}</button>)}</div></div>
+            <div className="preset-row modes">{EXPERIMENT_PRESETS.map((preset,i)=>{
+              const Icon=[Presentation,BadgeCheck,ShieldAlert][i]
+              const active=mass===preset.mass&&mu===preset.mu&&radius===preset.radius&&speedKmh===preset.speedKmh
+              return <button key={preset.label} aria-pressed={active} onClick={()=>applyPreset(preset)} disabled={guidedStep>=0}><Icon size={16}/>{preset.label}</button>
+            })}</div>
             <div className="sliders">
               <SliderField label="汽車質量" value={mass} unit="kg" min={500} max={2000} step={50} onChange={setMass} hint="車重影響力的大小，但不影響速度上限" disabled={guidedStep >= 0} />
               <SliderField label="輪胎摩擦係數 μₛ" value={mu} unit="" min={0.05} max={1} step={0.01} digits={2} onChange={setMu} hint="靜摩擦係數" disabled={guidedStep >= 0} />
               <SliderField label="彎道半徑 r" value={radius} unit="m" min={20} max={150} step={1} onChange={setRadius} hint="曲率半徑" disabled={guidedStep >= 0} />
               <SliderField label="汽車速度 v" value={speedKmh} unit="km/h" min={0} max={120} step={0.1} digits={1} onChange={setSpeedKmh} hint="目前行駛速度" disabled={guidedStep >= 0} />
             </div>
-            <div className={`limit-card ${physics.status}`}>
-              <div className="limit-card-top"><span>摩擦力需求比</span><span>{formatNumber(physics.demandRatio * 100, 0)}%</span></div>
-              <div className="limit-track"><span style={{ width: `${Math.min(physics.demandRatio * 100, 100)}%` }} /></div>
-              <div className="limit-card-bottom"><span>需求 {formatForce(physics.requiredForce)} N</span><span>上限 {formatForce(physics.maxStaticFriction)} N</span></div>
-            </div>
-            <div className="status-explainer"><Info size={15} /><span>{physics.status === 'over' ? `速度高於極限 ${formatNumber(speedKmh - physics.maxSpeedKmh, 1)} km/h，超出的向心加速度為 ${formatNumber(physics.excessAcceleration, 2)} m/s²，車輛依此向外滑移。` : physics.status === 'critical' ? '依目前顯示精度，車速已達理論臨界範圍，所需向心力幾乎等於最大靜摩擦力。' : physics.status === 'near' ? '所需向心力已達最大靜摩擦力的 81% 以上，請留意輪胎抓地力。' : '靜摩擦力足以提供所需向心力，車輛可穩定循跡。'}</span></div>
-            <div className="parameter-footer"><span><CircleHelp size={14} />改變質量不會改變 vₘₐₓ</span><span>g = 9.81 m/s²</span></div>
+            <Grip physics={physics}/>
+            <div className="speed-delta">安全上限 <b>{formatNumber(physics.maxSpeedKmh,1)} km/h</b><span>{physics.status==='critical'?'接近上限':(physics.status==='over'?'超出 ':'尚餘 ')+formatNumber(Math.abs(speedKmh-physics.maxSpeedKmh),1)+' km/h'}</span></div>
           </aside>
         </section>
 
@@ -504,11 +518,7 @@ export default function App() {
               <SliderField label="彎道半徑 r" value={radius} unit="m" min={20} max={150} step={1} onChange={setRadius} disabled={guidedStep >= 0} />
               <SliderField label="汽車速度 v" value={speedKmh} unit="km/h" min={0} max={120} step={0.1} digits={1} onChange={setSpeedKmh} disabled={guidedStep >= 0} />
             </div>
-            <div className={`limit-card ${physics.status}`}>
-              <div className="limit-card-top"><span>摩擦力需求比</span><span>{formatNumber(physics.demandRatio * 100, 0)}%</span></div>
-              <div className="limit-track"><span style={{ width: `${Math.min(physics.demandRatio * 100, 100)}%` }} /></div>
-              <div className="limit-card-bottom"><span>需求 {formatForce(physics.requiredForce)} N</span><span>上限 {formatForce(physics.maxStaticFriction)} N</span></div>
-            </div>
+            <Grip physics={physics}/>
             <div className="mobile-sheet-summary"><span>最大安全速度 <b>{formatNumber(physics.maxSpeedKmh, 1)} km/h</b></span><span>向心加速度 <b>{formatNumber(physics.centripetalAcceleration, 2)} m/s²</b></span></div>
             <button className="mobile-sheet-done" onClick={() => setMobileParametersOpen(false)}>完成調整</button>
           </section>

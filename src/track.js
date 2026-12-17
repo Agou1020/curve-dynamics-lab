@@ -38,7 +38,7 @@ export function track(scene,r,road,grass){
     return mesh(group,g,new T.MeshStandardMaterial({color,map,side:T.DoubleSide}))
   }
   const lap=Math.round(tau*r/8)
-  strip(r-5,r+5,0,0,0xffffff,road,lap)
+  strip(r-5,r+5,0,0,0xd0d5db,road,lap)
   strip(r+5,r+14,0,0,0xb89264,grass,lap,1.2)
   strip(r+14,r+14,0,-.25,0x777777)
   strip(r-5,r-5,0,-.25,0x777777)
@@ -48,6 +48,7 @@ export function track(scene,r,road,grass){
   const dummy=new T.Object3D()
   function instances(geo,mat,n,place){
     let obj=new T.InstancedMesh(geo,mat,n)
+    obj.castShadow=true
     group.add(obj)
     for(let i=0;i<n;i++){
       dummy.scale.setScalar(1);dummy.rotation.set(0,0,0)
@@ -59,8 +60,8 @@ export function track(scene,r,road,grass){
   }
   for(const d of [r-5.65,r+13]){
     for(const y of [.32,.56]){
-      strip(d-.04,d+.04,y,y+.12,0x829099)
-      strip(d+.04,d-.04,y+.12,y+.24,0xc7cdd1)
+      strip(d-.04,d+.04,y,y+.12,0x829099).castShadow=true
+      strip(d+.04,d-.04,y+.12,y+.24,0xc7cdd1).castShadow=true
     }
     instances(new T.BoxGeometry(.13,.91,.14),new T.MeshStandardMaterial({color:0x656c70}),Math.ceil(tau*d/3),(o,i,t)=>{
       o.position.set(d*Math.cos(t),.31,-d*Math.sin(t));o.rotation.y=t
@@ -125,3 +126,5 @@ export function paintRoad(image){
   ctx.fillRect(0,700,414,14)
   return c
 }
+
+

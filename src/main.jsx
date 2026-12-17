@@ -11,3 +11,4 @@ createRoot(document.getElementById('root')).render(
   </React.StrictMode>,
 );
 import './circuit.css';
+import './tuning.css';
