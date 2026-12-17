@@ -13,3 +13,5 @@ https://polyhaven.com/a/aerial_grass_rock
 
 Draco decoder by Google, Apache 2.0
 https://github.com/google/draco/blob/main/LICENSE
+
+Forest foliage atlas — AI-generated for this simulation. Terrain and vegetation placement generated in Three.js.

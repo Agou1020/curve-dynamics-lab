@@ -28,8 +28,8 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     renderer.toneMapping=T.ACESFilmicToneMapping
     renderer.toneMappingExposure=1.02
     const scene=new T.Scene(),camera=new T.PerspectiveCamera(44,1,.08,1800)
-    scene.background=new T.Color(0xbddded)
-    scene.fog=new T.Fog(0xcadbe4,90,590)
+    scene.background=new T.Color(0xdbe9ec)
+    scene.fog=new T.Fog(0xc9dcdb,14,195)
     const car=new T.Group(),sun=new T.DirectionalLight(0xffe0b1,4.25)
     sun.castShadow=true
     Object.assign(sun.shadow.camera,{left:-15,right:15,bottom:-15,top:15,near:1,far:95})
@@ -75,7 +75,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     new RGBELoader().load(base+'light.hdr',t=>{
       if(dead){t.dispose();return}
       t.mapping=T.EquirectangularReflectionMapping
-      env=scene.environment=scene.background=t
+      env=scene.environment=t
       scene.environmentIntensity=.44
       scene.backgroundBlurriness=.045
     })
@@ -89,6 +89,9 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       return tex
     }
     const road=surface('road.jpg',true),grass=surface('grass.jpg')
+    const atlas=surface('forest.png')
+    atlas.anisotropy=2
+    atlas.wrapS=atlas.wrapT=T.ClampToEdgeWrapping
     const ao=document.createElement('canvas');ao.width=ao.height=128
     const ctx=ao.getContext('2d'),gradient=ctx.createRadialGradient(64,64,20,64,64,64)
     gradient.addColorStop(0,'#000e');gradient.addColorStop(.65,'#0009');gradient.addColorStop(1,'#0000')
@@ -104,7 +107,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       m.rotation.order='YXZ';m.rotation.x=-Math.PI/2;m.visible=false
       return m
     })
-    let yaw=0,pitch=.235,zoom=1,drag=null
+    let yaw=0,pitch=.185,zoom=1,drag=null
     const pointers=new Map()
     function gap(){
       const [a,b]=pointers.values()
@@ -137,7 +140,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     const rear=[new T.Vector3(),new T.Vector3()],contact=new T.Vector3()
     let x=0,z=0,angle=0,slipAngle=0,roll=0,wait=0,last=0,lastUI=-100,mode,token,reset,r,v,mu,mark=0,trail=0,fade=0
     function clearTrack(){
-      terrain?.userData.pine.dispose()
+      
       if(terrain)release(terrain)
     }
     let visible=true
@@ -151,7 +154,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       last=now
       if(p.radius!==r||p.speedMs!==v||p.mu!==mu||p.resetToken!==reset){
         const continued=p.radius===r&&p.resetToken===reset&&v*v>mu*GRAVITY*r&&p.speedMs**2>p.mu*GRAVITY*r
-        if(p.radius!==r){clearTrack();terrain=track(scene,p.radius,road,grass)}
+        if(p.radius!==r){clearTrack();terrain=track(scene,p.radius,road,grass,atlas)}
         if(p.resetToken!==reset)angle=0
         r=p.radius;v=p.speedMs;mu=p.mu;reset=p.resetToken
         if(!continued){
@@ -161,7 +164,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
         }
       }
       if(mode!==p.cameraMode||token!==p.cameraResetToken){
-        mode=p.cameraMode;token=p.cameraResetToken;yaw=0;zoom=1;pitch=mode==='overview'?1.03:.235
+        mode=p.cameraMode;token=p.cameraResetToken;yaw=0;zoom=1;pitch=mode==='overview'?1.03:.185
       }
       const overview=mode==='overview',driver=mode==='cockpit'
       const R=Math.max(r,v*v/(mu*GRAVITY))
@@ -225,11 +228,11 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       }
       if(now-lastUI>85){p.onSlip(slip);lastUI=now}
       sun.target.position.copy(car.position);sun.position.copy(car.position).add(offset.set(-26,15,-17))
-      scene.fog.near=overview?500:90;scene.fog.far=overview?1450:590
+      scene.fog.near=overview?camera.position.length()+r:12;scene.fog.far=overview?scene.fog.near+410:205
       if(model)model.getObjectByName("glass").visible=!driver
       if(driver){
         point.set(-.32,1.045,-.32).applyQuaternion(car.quaternion).add(car.position)
-        target.set(Math.sin(yaw)*8,-.8-(pitch-.235)*5,-8*Math.cos(yaw)).applyQuaternion(car.quaternion).add(point)
+        target.set(Math.sin(yaw)*8,-.8-(pitch-.185)*5,-8*Math.cos(yaw)).applyQuaternion(car.quaternion).add(point)
       }else{
         const a=overview?yaw:heading+yaw+.58
         const length=zoom*(overview?(r+16)*2.85:8.5)*Math.max(1,1.28/camera.aspect)
@@ -251,7 +254,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     return ()=>{
       dead=true;renderer.setAnimationLoop(null);resize.disconnect();visibility.disconnect()
       clearTrack();shade.material.map.dispose();release(scene)
-      road.dispose();grass.dispose();env?.dispose();sun.shadow.dispose()
+      road.dispose();grass.dispose();atlas.dispose();env?.dispose();sun.shadow.dispose()
       decoder.dispose();renderer.dispose();canvas.remove()
     }
   },[])
@@ -265,5 +268,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     </div>}
   </div>
 }
+
+
 
 
