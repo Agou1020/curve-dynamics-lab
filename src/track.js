@@ -18,7 +18,7 @@ export function release(group){
 }
 
 // One continuous strip per surface. Lane paint is a texture to avoid depth conflicts.
-export function track(scene,r,road,grass,atlas){
+export function track(scene,r,road,grass,atlas,surfaces){
   const group=new T.Group()
   scene.add(group)
   let seed=1729
@@ -40,8 +40,29 @@ export function track(scene,r,road,grass,atlas){
     return mesh(group,g,new T.MeshStandardMaterial({color,map,side:T.DoubleSide}))
   }
   const lap=Math.round(tau*r/8)
-  strip(r-5,r+5,0,0,0xd0d5db,road,lap)
-  strip(r+5,r+14,0,0,0x9f9075,grass,lap,1.2)
+  const asphalt=strip(r-5,r+5,0,0,0xa2b0bd,road,lap)
+  Object.assign(asphalt.material,{
+    normalMap:surfaces.normal,normalScale:new T.Vector2(.9,.9),
+    roughnessMap:surfaces.roughness,roughness:.96
+  })
+  asphalt.material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      vec2 lane=vMapUv;
+      float grain=texture2D(roughnessMap,lane*4.).g;
+      float edge=min(lane.y,1.-lane.y);
+      float apron=1.-smoothstep(.04,.15,edge);
+      float aggregate=texture2D(roughnessMap,lane*vec2(2.,1.)).g;
+      diffuseColor.rgb*=clamp(.84+.42*(grain-.5)+.33*aggregate,.66,1.28);
+      diffuseColor.rgb*=1.-.21*apron;
+      float seams=abs(fract(lane.x*4.)-.5);
+      if(edge<.048)diffuseColor.rgb*=.69+.31*smoothstep(0.,.025,seams);
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=clamp(roughnessFactor+.07,.49,.92);
+    `)
+  }
+  strip(r+5,r+14,0,0,0xb4a58b,surfaces.gravel,lap*2,2.25)
   strip(r+14,r+14,0,-.25,0x777777)
   strip(r-5,r-5,0,-.25,0x777777)
   const field=mesh(group,new T.PlaneGeometry(1100,1100),new T.MeshStandardMaterial({map:grass,color:0x4f9049,emissive:0x0d211c}))
@@ -69,8 +90,13 @@ export function track(scene,r,road,grass,atlas){
       o.position.set(d*Math.cos(t),.86,-d*Math.sin(t));o.rotation.y=t
     })
     for(const y of [.32,.56]){
-      strip(d-.04,d+.04,y,y+.12,0x829099).castShadow=true
-      strip(d+.04,d-.04,y+.12,y+.24,0xc7cdd1).castShadow=true
+      const lower=strip(d-.04,d+.04,y,y+.12,0x77818c)
+      const upper=strip(d+.04,d-.04,y+.12,y+.24,0xc7cdd1)
+      for(const rail of [lower,upper]){
+        rail.castShadow=true
+        rail.material.metalness=.57
+        rail.material.roughness=.42
+      }
     }
     instances(new T.BoxGeometry(.13,.91,.14),new T.MeshStandardMaterial({color:0x656c70}),Math.ceil(tau*d/3),(o,i,t)=>{
       o.position.set(d*Math.cos(t),.31,-d*Math.sin(t));o.rotation.y=t
@@ -84,7 +110,7 @@ export function paintRoad(image){
   const c=document.createElement('canvas');c.width=c.height=1024
   const ctx=c.getContext('2d')
   ctx.drawImage(image,0,0,1024,1024)
-  ctx.globalAlpha=.89
+  ctx.globalAlpha=.91
   for(let i=0;i<4;i++){
     ctx.fillStyle=i%2?'#dddcd4':'#bc3226'
     for(let y of [0,975])ctx.fillRect(256*i,y,256,49)
@@ -94,6 +120,8 @@ export function paintRoad(image){
   ctx.fillRect(0,700,414,14)
   return c
 }
+
+
 
 
 

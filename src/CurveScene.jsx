@@ -1,3 +1,4 @@
+import {skyDome,reflections} from './lighting'
 import {createPath,advancePath} from './path.js'
 import {cockpit} from './cockpit'
 import React,{useEffect,useRef,useState} from 'react'
@@ -16,6 +17,9 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
   useEffect(() => {
     liveRef.current = { radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip, touchOrbit };
   }, [radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip, touchOrbit]);
+  const [ultra,setUltra]=useState(()=>window.innerWidth>760)
+  const quality=useRef(ultra)
+  useEffect(()=>{quality.current=ultra},[ultra])
   const curtain=useRef(null)
   const marker=useRef(null)
   const [message,setMessage]=useState('正在載入試車場…')
@@ -29,23 +33,27 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     renderer.shadowMap.enabled=true
     renderer.shadowMap.type=T.PCFSoftShadowMap
     renderer.toneMapping=T.ACESFilmicToneMapping
-    renderer.toneMappingExposure=1.02
+    renderer.toneMappingExposure=.98
     const scene=new T.Scene(),camera=new T.PerspectiveCamera(44,1,.08,1800)
-    scene.background=new T.Color(0xdbe9ec)
-    scene.fog=new T.Fog(0xc9dcdb,14,195)
-    const car=new T.Group(),sun=new T.DirectionalLight(0xffe0b1,4.25)
+    skyDome(scene)
+    scene.fog=new T.Fog(0xb6ccda,14,195)
+    const car=new T.Group(),sun=new T.DirectionalLight(0xffe2bf,4.05)
     sun.castShadow=true
     Object.assign(sun.shadow.camera,{left:-15,right:15,bottom:-15,top:15,near:1,far:95})
     sun.shadow.camera.updateProjectionMatrix()
     sun.shadow.mapSize.set(host.clientWidth>600?2048:1024,host.clientWidth>600?2048:1024)
-    sun.shadow.normalBias=.026;sun.shadow.bias=-.00022
-    scene.add(car,sun,sun.target,new T.HemisphereLight(0xb9d6ff,0xffdbbb,.39))
-    const resize=new ResizeObserver(()=>{
+    sun.shadow.normalBias=.018;sun.shadow.bias=-.00014
+    scene.add(car,sun,sun.target,new T.HemisphereLight(0xbad6ff,0xffdbc0,.54))
+    const probe=reflections(renderer,scene,car)
+    let high=quality.current
+    function fit(){
+      const pixels=Math.max(1,host.clientWidth*host.clientHeight)
       camera.aspect=host.clientWidth/Math.max(1,host.clientHeight)
-      renderer.setPixelRatio(Math.min(1.65,window.devicePixelRatio))
+      renderer.setPixelRatio(high?Math.min(2.25,Math.max(1.55,devicePixelRatio),Math.sqrt(3600000/pixels)):Math.min(devicePixelRatio,1.3))
       renderer.setSize(host.clientWidth,host.clientHeight,false)
       camera.updateProjectionMatrix()
-    })
+    }
+    const resize=new ResizeObserver(fit)
     resize.observe(host)
     let dead=false,terrain,model,env,poseDriver,dash
     const decoder=new DRACOLoader().setDecoderPath(base).setDecoderConfig({type:'wasm'})
@@ -63,8 +71,8 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
         if(!materials.has(id))materials.set(id,new T.MeshStandardMaterial({color:palette[index]??0x212326,roughness:index===8?.84:.42,metalness:[3,10].includes(index)?.82:.08}))
         o.material=materials.get(id)
       })
-      root.getObjectByName('body').material=new T.MeshPhysicalMaterial({color:0xf13412,metalness:.54,roughness:.24,clearcoat:1,clearcoatRoughness:.09})
-      root.getObjectByName('glass').material=new T.MeshPhysicalMaterial({color:0x16242c,metalness:.32,roughness:.08,transparent:true,opacity:.51,side:T.DoubleSide})
+      root.getObjectByName('body').material=probe.coat(new T.MeshPhysicalMaterial({color:0xd91409,metalness:.48,roughness:.235,clearcoat:.86,clearcoatRoughness:.14,envMapIntensity:.86}))
+      root.getObjectByName('glass').material=probe.coat(new T.MeshPhysicalMaterial({color:0x15202a,metalness:.38,roughness:.085,transparent:true,opacity:.53,side:T.DoubleSide}))
       root.getObjectByName('trim').material=new T.MeshStandardMaterial({color:0x17191e,metalness:.6,roughness:.3})
       for(const key of ['fl','fr','rl','rr']){
         const wheel=root.getObjectByName('wheel_'+key)
@@ -73,6 +81,8 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       }
       root.position.y=-new T.Box3().setFromObject(root,true).min.y
 
+      const lights=root.getObjectByName('lights_red')
+      lights.material=new T.MeshPhysicalMaterial({color:0x830207,clearcoat:1,roughness:.19,emissive:0xef0803,emissiveIntensity:.52})
       poseDriver=addDriver(root)
       dash=cockpit(root)
       car.add(root)
@@ -82,7 +92,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       if(dead){t.dispose();return}
       t.mapping=T.EquirectangularReflectionMapping
       env=scene.environment=t
-      scene.environmentIntensity=.44
+      scene.environmentIntensity=.53
       scene.backgroundBlurriness=.045
     })
     function surface(file,paint){
@@ -95,6 +105,11 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       return tex
     }
     const road=surface('road.jpg',true),grass=surface('grass.jpg')
+    const surfaces={
+      normal:surface('asphalt-normal.jpg'),roughness:surface('asphalt-rough.jpg'),
+      gravel:surface('gravel.jpg')
+    }
+    surfaces.normal.colorSpace=surfaces.roughness.colorSpace=T.NoColorSpace
     const atlas=surface('forest.png')
     atlas.anisotropy=2
     atlas.wrapS=atlas.wrapT=T.ClampToEdgeWrapping
@@ -155,12 +170,13 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     visibility.observe(host)
     function draw(now){
       if(!visible){last=now;return}
+      if(high!==quality.current){high=quality.current;fit()}
       const p=liveRef.current
       const frameStart=last
       const dt=p.running&&model?Math.min((now-last)*.001,.06)*p.timeScale:0
       last=now
       if(p.radius!==r||p.speedMs!==v||p.mu!==mu||p.resetToken!==reset){
-        if(p.radius!==r){clearTrack();terrain=track(scene,p.radius,road,grass,atlas)}
+        if(p.radius!==r){clearTrack();terrain=track(scene,p.radius,road,grass,atlas,surfaces)}
         if(p.resetToken!==reset){
           path=createPath()
           wait=fade=0
@@ -226,7 +242,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       }
       if(now-lastUI>85){p.onSlip(slip);lastUI=now}
       sun.target.position.copy(car.position);sun.position.copy(car.position).add(offset.set(-26,15,-17))
-      scene.fog.near=overview?camera.position.length()+r:12;scene.fog.far=overview?scene.fog.near+410:205
+      scene.fog.near=overview?camera.position.length()+r:12;scene.fog.far=overview?scene.fog.near+410:225
       if(model)model.getObjectByName("glass").visible=!driver
       if(driver){
         point.set(-.346,1.036+(model?.position.y||0),.176).applyQuaternion(car.quaternion).add(car.position)
@@ -241,6 +257,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       const fov=driver?78:44
       if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
       camera.position.copy(point);camera.lookAt(target)
+      probe.update(now,high&&!driver&&!overview&&!!model)
       dash?.render(renderer,scene,car,now,driver,v*3.6,Math.sqrt(mu*GRAVITY*r)*3.6)
       renderer.render(scene,camera)
       if(overview&&marker.current){
@@ -254,11 +271,14 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       dead=true;renderer.setAnimationLoop(null);resize.disconnect();visibility.disconnect()
       clearTrack();shade.material.map.dispose();release(scene)
       road.dispose();grass.dispose();atlas.dispose();env?.dispose();sun.shadow.dispose()
+      Object.values(surfaces).forEach(texture=>texture.dispose())
+      probe.dispose()
       dash?.dispose();decoder.dispose();renderer.dispose();canvas.remove()
     }
   },[])
   return <div className={'scene-canvas'+(touchOrbit?' touch-orbit-enabled':'')} ref={hostRef} aria-label="水平圓形彎道試車場">
     <div className="replay-fade" ref={curtain}>碰到外側護欄 · 重新入彎</div>
+    <button className="quality-switch" aria-pressed={ultra} title="切換繪圖品質" onClick={()=>setUltra(q=>!q)}>{ultra?'高畫質':'流暢'}</button>
     {message&&<span className="load-car">{message}</span>}
     {cameraMode==='overview'&&<span ref={marker} className="vehicle-marker" />}
     {showForces&&<div className="inset-force">
@@ -267,6 +287,8 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     </div>}
   </div>
 }
+
+
 
 
 

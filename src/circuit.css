@@ -58,3 +58,8 @@ body{background:#090e15;color:#f2f6f9}
 .vehicle-marker{position:absolute;pointer-events:none;width:20px;height:20px;border:2px solid #fff;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 3px #fe5223,0 2px 14px #13191e}
 .lab-title h1,.panel-heading h2{font-family:"Microsoft JhengHei",system-ui,sans-serif;font-weight:800}
 @media(max-width:680px){.scene-controls{padding:10px;gap:8px}.transport-controls{gap:5px}.transport-controls button{padding-inline:8px}.timescale span{display:none}.scene-wrap{height:clamp(280px,39svh,390px)}}
+.quality-switch{position:absolute;z-index:4;top:43px;right:15px;background:#071521c9;border:1px solid #ffffff57;color:#f4faff;cursor:pointer;font:600 12px system-ui;padding:6px 11px;border-radius:7px;display:flex;align-items:center;gap:7px}
+.quality-switch:before{content:"";width:7px;height:7px;border-radius:50%;background:#a2b7ca}
+.quality-switch[aria-pressed=true]:before{background:#74ffd4;box-shadow:0 0 9px #74ffd4}
+.quality-switch:hover{background:#0e2635}
+@media(max-width:680px){.quality-switch{top:39px;right:10px;padding:7px 10px}}

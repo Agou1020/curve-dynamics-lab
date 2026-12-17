@@ -15,3 +15,5 @@ Draco decoder by Google, Apache 2.0
 https://github.com/google/draco/blob/main/LICENSE
 
 Forest foliage atlas — AI-generated for this simulation. Terrain and vegetation placement generated in Three.js.
+
+Gravelly Sand by Poly Haven (CC0) https://polyhaven.com/a/gravelly_sand
