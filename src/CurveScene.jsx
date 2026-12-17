@@ -1,3 +1,4 @@
+import {cockpit} from './cockpit'
 import React,{useEffect,useRef,useState} from 'react'
 import * as T from 'three'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -45,7 +46,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       camera.updateProjectionMatrix()
     })
     resize.observe(host)
-    let dead=false,terrain,model,env,poseDriver
+    let dead=false,terrain,model,env,poseDriver,dash
     const decoder=new DRACOLoader().setDecoderPath(base).setDecoderConfig({type:'wasm'})
     const wheels=[]
     new GLTFLoader().setDRACOLoader(decoder).load(base+'car.glb',({scene:root})=>{
@@ -70,7 +71,9 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
         root.getObjectByName('rim_'+key).material=new T.MeshStandardMaterial({color:0x8c949b,metalness:.91,roughness:.22})
       }
       root.position.y=-new T.Box3().setFromObject(root,true).min.y
+
       poseDriver=addDriver(root)
+      dash=cockpit(root)
       car.add(root)
       setMessage('')
     },undefined,()=>{if(!dead)setMessage('車輛載入失敗，請重新整理頁面')})
@@ -235,8 +238,8 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       scene.fog.near=overview?camera.position.length()+r:12;scene.fog.far=overview?scene.fog.near+410:205
       if(model)model.getObjectByName("glass").visible=!driver
       if(driver){
-        point.set(-.346,1.045+(model?.position.y||0),-.032).applyQuaternion(car.quaternion).add(car.position)
-        target.set(Math.sin(yaw)*8,-.8-(pitch-.185)*5,-8*Math.cos(yaw)).applyQuaternion(car.quaternion).add(point)
+        point.set(-.346,1.036+(model?.position.y||0),.176).applyQuaternion(car.quaternion).add(car.position)
+        target.set(Math.sin(yaw)*8,-1.88-(pitch-.185)*5,-8*Math.cos(yaw)).applyQuaternion(car.quaternion).add(point)
       }else{
         const a=overview?yaw:heading+yaw+.58
         const length=zoom*(overview?(r+16)*2.85:8.5)*Math.max(1,1.28/camera.aspect)
@@ -244,9 +247,10 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
         if(overview)target.set(0,0,0)
         point.set(Math.sin(a)*Math.cos(pitch),Math.sin(pitch),Math.cos(a)*Math.cos(pitch)).multiplyScalar(length).add(target)
       }
-      const fov=driver?70:44
+      const fov=driver?78:44
       if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
       camera.position.copy(point);camera.lookAt(target)
+      dash?.render(renderer,scene,car,now,driver,v*3.6,Math.sqrt(mu*GRAVITY*r)*3.6)
       renderer.render(scene,camera)
       if(overview&&marker.current){
         offset.copy(car.position).project(camera)
@@ -259,7 +263,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
       dead=true;renderer.setAnimationLoop(null);resize.disconnect();visibility.disconnect()
       clearTrack();shade.material.map.dispose();release(scene)
       road.dispose();grass.dispose();atlas.dispose();env?.dispose();sun.shadow.dispose()
-      decoder.dispose();renderer.dispose();canvas.remove()
+      dash?.dispose();decoder.dispose();renderer.dispose();canvas.remove()
     }
   },[])
   return <div className={'scene-canvas'+(touchOrbit?' touch-orbit-enabled':'')} ref={hostRef} aria-label="水平圓形彎道試車場">
@@ -272,6 +276,8 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
     </div>}
   </div>
 }
+
+
 
 
 
