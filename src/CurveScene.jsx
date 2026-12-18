@@ -17,7 +17,7 @@ export default function CurveScene({ radius, speedMs, mu, running, timeScale, sh
   useEffect(() => {
     liveRef.current = { radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip, touchOrbit };
   }, [radius, speedMs, mu, running, timeScale, showForces, cameraMode, cameraResetToken, resetToken, onSlip, touchOrbit]);
-  const [ultra,setUltra]=useState(()=>window.innerWidth>760)
+  const [ultra,setUltra]=useState(true)
   const quality=useRef(ultra)
   useEffect(()=>{quality.current=ultra},[ultra])
   const turnLabel=useRef(null)
